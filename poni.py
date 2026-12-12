@@ -4,7 +4,7 @@ from collections import deque
 from pathlib import Path
 
 from PySide6.QtCore import QLockFile, QProcess, QSettings, QStandardPaths, QTimer, QUrl, Qt
-from PySide6.QtGui import QColor, QIcon, QPalette, QPainter, QPainterPath, QPixmap, QRegion
+from PySide6.QtGui import QColor, QFontDatabase, QIcon, QPalette, QPainter, QPainterPath, QPixmap, QRegion
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
@@ -23,9 +23,9 @@ app.setApplicationName(brand)
 app.setQuitOnLastWindowClosed(False)
 palette = app.palette()
 for role, color in {
-    "Window": "#fff7e5", "Base": "#fffdf5", "Button": "#d8cdff",
-    "Text": "#151519", "WindowText": "#151519", "ButtonText": "#151519",
-    "PlaceholderText": "#51485a", "Highlight": "#c7fa67", "HighlightedText": "#151519",
+    "Window": "#050507", "Base": "#141418", "Button": "#1E1E24",
+    "Text": "#FAFAFA", "WindowText": "#FAFAFA", "ButtonText": "#FAFAFA",
+    "PlaceholderText": "#9CA3AF", "Highlight": "#22C55E", "HighlightedText": "#050507",
 }.items():
     palette.setColor(getattr(QPalette.ColorRole, role), QColor(color))
 app.setPalette(palette)
@@ -46,6 +46,13 @@ try:
 except (TypeError, ValueError):
     motion_enabled = True
 
+available_fonts = set(QFontDatabase.families())
+
+
+def pick_font(candidates, fallback):
+    return next((name for name in candidates if name in available_fonts), fallback)
+
+
 activities = Activities()
 engine = QQmlApplicationEngine()
 metrics = SystemInfo()
@@ -53,6 +60,9 @@ dashboard = Dashboard()
 engine.setInitialProperties({
     "brand": brand, "service": activities, "metrics": metrics, "dashboard": dashboard,
     "motionEnabled": motion_enabled,
+    "fontDisplay": pick_font(("Mulish", "Adwaita Sans", "Inter", "Noto Sans"), "sans-serif"),
+    "fontBody": pick_font(("Instrument Sans", "Adwaita Sans", "Inter", "Noto Sans"), "sans-serif"),
+    "fontMono": pick_font(("Spline Sans Mono", "Adwaita Mono", "JetBrains Mono", "DejaVu Sans Mono"), "monospace"),
 })
 engine.warnings.connect(lambda warnings: [print(error.toString(), file=sys.stderr) for error in warnings])
 engine.load(QUrl.fromLocalFile(str(folder / "Poni.qml")))
@@ -64,7 +74,7 @@ notch = window.findChild(QQuickItem, "notch")
 
 
 def update_input_region():
-    # The hidden Qt Quick content can still have width zero before the first Wayland map.
+    # Keep pointer events confined to the visible obsidian notch capsule inside the fixed Wayland window.
     left = (window.width() - notch.width()) / 2
     right = left + notch.width()
     bottom = notch.height()
@@ -80,12 +90,12 @@ def update_input_region():
     window.setMask(QRegion(outline.toFillPolygon().toPolygon()))
 
 
-# Apply one input region after all notch geometry bindings settle.
-mask_update = QTimer(window, interval=0, singleShot=True)
+# Coalesce input mask updates at ~60fps (16ms) during smooth morph animations to stay ultra-light on Wayland.
+mask_update = QTimer(window, interval=16, singleShot=True)
 mask_update.timeout.connect(update_input_region)
-notch.widthChanged.connect(mask_update.start)
-notch.heightChanged.connect(mask_update.start)
-window.widthChanged.connect(mask_update.start)
+notch.widthChanged.connect(lambda: mask_update.start() if not mask_update.isActive() else None)
+notch.heightChanged.connect(lambda: mask_update.start() if not mask_update.isActive() else None)
+window.widthChanged.connect(lambda: mask_update.start() if not mask_update.isActive() else None)
 update_input_region()
 
 pixmap = QPixmap(32, 32)
@@ -93,11 +103,13 @@ pixmap.fill(Qt.GlobalColor.transparent)
 painter = QPainter(pixmap)
 painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 painter.setPen(Qt.PenStyle.NoPen)
-painter.setBrush(QColor("#151519"))
-painter.drawRoundedRect(1, 1, 30, 30, 8, 8)
-painter.setBrush(QColor("#c7fa67"))
-painter.drawEllipse(8, 10, 6, 12)
-painter.drawEllipse(18, 10, 6, 12)
+painter.setBrush(QColor("#050507"))
+painter.drawRoundedRect(1, 1, 30, 30, 9, 9)
+painter.setBrush(QColor("#FAFAFA"))
+painter.drawRoundedRect(8, 10, 6, 11, 3, 3)
+painter.drawRoundedRect(18, 10, 6, 11, 3, 3)
+painter.setBrush(QColor("#22C55E"))
+painter.drawEllipse(23, 4, 5, 5)
 painter.end()
 
 tray = QSystemTrayIcon(QIcon(pixmap))
@@ -151,7 +163,15 @@ menu.addAction("Keluar", app.quit)
 tray.setContextMenu(menu)
 tray.activated.connect(lambda reason: open_panel()
                        if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
-alert_sounds = {"Fokus": folder / "alarm-clock-elapsed.oga", "Salat": folder / "azan-mekkah.oga"}
+alert_sounds = {
+    "Fokus": folder / "alarm-clock-elapsed.oga",
+    "Salat:Subuh": folder / "audio" / "azan-mekkah-subuh.oga",
+    "Salat:Zuhur": folder / "audio" / "azan-mekkah-zuhur.oga",
+    "Salat:Asar": folder / "audio" / "azan-mekkah-asar.oga",
+    "Salat:Magrib": folder / "audio" / "azan-mekkah-magrib.oga",
+    "Salat:Isya": folder / "audio" / "azan-mekkah-isya.oga",
+    "Salat": folder / "audio" / "azan-mekkah-zuhur.oga",
+}
 pending_alerts = deque()
 sound = QProcess(app)
 sound.setProcessChannelMode(QProcess.ProcessChannelMode.ForwardedErrorChannel)
@@ -162,13 +182,16 @@ def show_next_alert():
     if not pending_alerts or window.property("alerting") or sound.state() != QProcess.NotRunning:
         return
     title, message = pending_alerts.popleft()
+    is_focus = title == "Fokus"
+    prayer_name = title.split(":", 1)[1] if ":" in title else ""
     window.setProperty("alertMessage", message)
-    window.setProperty("alertTitle", "Pomodoro" if title == "Fokus" else "Waktu salat")
+    window.setProperty("alertTitle", "Pomodoro" if is_focus else (f"Azan {prayer_name}" if prayer_name else "Waktu salat"))
     alert_hold.start()
-    volume = activities.view["focusVolume" if title == "Fokus" else "prayerVolume"]
-    if volume:
+    volume = activities.view["focusVolume" if is_focus else "prayerVolume"]
+    audio_path = alert_sounds.get(title) or alert_sounds["Salat"]
+    if volume and audio_path.is_file():
         sound.start("pw-play", ["--media-role", "Notification", "--volume",
-                                f"{volume / 100:.2f}", str(alert_sounds[title])])
+                                f"{volume / 100:.2f}", str(audio_path)])
 
 
 def finish_alert():

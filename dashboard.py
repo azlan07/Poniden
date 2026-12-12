@@ -28,6 +28,7 @@ def weather_label(code):
 
 class Dashboard(QObject):
     changed = Signal()
+    searchChanged = Signal()
 
     def __init__(self):
         super().__init__()
@@ -36,6 +37,9 @@ class Dashboard(QObject):
         self.network = None
         self.weather_reply = None
         self.location_reply = None
+        self.search_reply = None
+        self.search_results = []
+        self.search_status = ""
         self.weather = None
         self.refresh_at = 0
         self.weather_status = ""
@@ -45,7 +49,7 @@ class Dashboard(QObject):
             saved = json.loads(self.settings.value("location", "null"))
             if saved:
                 self.location = self.valid_location(*saved)
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError):
             pass
 
     @staticmethod
@@ -53,7 +57,7 @@ class Dashboard(QObject):
         lat, lon = float(lat), float(lon)
         if isinstance(city, str):
             city = city.strip()
-            if (0 < len(city) <= 80 and all(char.isalnum() or char in " .,'-’" for char in city)
+            if (0 < len(city) <= 80 and city.isprintable() and not any(char in city for char in "<>&")
                     and -90 <= lat <= 90 and -180 <= lon <= 180):
                 return city, round(lat, 3), round(lon, 3), bool(approximate)
         raise ValueError("Lokasi tidak valid")
@@ -65,6 +69,9 @@ class Dashboard(QObject):
             "city": city, "approximate": approximate,
             "temperature": self.weather[0] if self.weather else None,
             "condition": self.weather[1] if self.weather else "",
+            "weatherCode": self.weather[2] if self.weather else -1,
+            "tempHigh": self.weather[3] if self.weather else None,
+            "tempLow": self.weather[4] if self.weather else None,
             "weatherStatus": self.weather_status, "locationStatus": self.location_status,
             "locating": self.location_reply is not None,
         }
@@ -85,7 +92,8 @@ class Dashboard(QObject):
         if reply.error() != QNetworkReply.NetworkError.NoError:
             return {}
         try:
-            return json.loads(bytes(reply.readAll()))
+            data = json.loads(bytes(reply.readAll()))
+            return data if isinstance(data, dict) else {}
         except ValueError:
             return {}
 
@@ -112,14 +120,93 @@ class Dashboard(QObject):
         self.location_status = ""
         self.refresh()
 
+    def select_location(self, location):
+        old, self.location_reply = self.location_reply, None
+        if old:
+            old.abort()
+        self.use_location(location)
+
     @Slot(str)
     def selectCity(self, city):
         if city in CITIES:
-            old, self.location_reply = self.location_reply, None
-            if old:
-                old.abort()
             lat, lon, _ = CITIES[city]
-            self.use_location(self.valid_location(city, lat, lon, False))
+            self.select_location(self.valid_location(city, lat, lon, False))
+
+    @Property("QVariantMap", notify=searchChanged)
+    def citySearch(self):
+        return {
+            "status": self.search_status,
+            "results": [{"city": location[0], "region": region}
+                        for location, region in self.search_results],
+        }
+
+    @Slot()
+    def cancelSearch(self):
+        old, self.search_reply = self.search_reply, None
+        if old:
+            old.abort()
+        self.search_results = []
+        self.search_status = ""
+        self.searchChanged.emit()
+
+    @Slot(str)
+    def searchCities(self, query):
+        self.cancelSearch()
+        query = " ".join(query.split())[:80]
+        local = [
+            (self.valid_location(city, lat, lon, False), "Indonesia")
+            for city, (lat, lon, _) in CITIES.items() if query.casefold() in city.casefold()
+        ]
+        self.search_results = local
+        if len(query) < 2:
+            self.search_status = "Kota bawaan" if local else "Masukkan minimal 2 karakter."
+            self.searchChanged.emit()
+            return
+
+        self.search_status = "Mencari kota…"
+        params = urlencode({"name": query, "count": 8, "language": "id"})
+        reply = self.request("https://geocoding-api.open-meteo.com/v1/search?" + params)
+        self.search_reply = reply
+        self.searchChanged.emit()
+
+        def finished():
+            if self.search_reply == reply:
+                self.search_reply = None
+                data = self.payload(reply)
+                records = data.get("results", [])
+                results = local.copy()
+                if isinstance(records, list):
+                    for record in records[:8]:
+                        try:
+                            location = self.valid_location(record["name"], record["latitude"], record["longitude"], False)
+                        except (KeyError, TypeError, ValueError, OverflowError):
+                            continue
+                        city, lat, lon, _ = location
+                        if any(other[0].casefold() == city.casefold()
+                               and abs(other[1] - lat) < 0.08 and abs(other[2] - lon) < 0.08
+                               for other, _ in results):
+                            continue
+                        region = ", ".join(part[:80] for part in (record.get("admin1"), record.get("country"))
+                                           if isinstance(part, str) and part.isprintable())
+                        results.append((location, region))
+                self.search_results = results
+                if not data:
+                    self.search_status = "Pencarian online tidak tersedia."
+                else:
+                    self.search_status = "" if results else "Kota tidak ditemukan."
+                self.searchChanged.emit()
+            reply.deleteLater()
+
+        reply.finished.connect(finished)
+
+    @Slot(int, result=bool)
+    def selectSearchResult(self, index):
+        if not 0 <= index < len(self.search_results):
+            return False
+        location, _ = self.search_results[index]
+        self.cancelSearch()
+        self.select_location(location)
+        return True
 
     @Slot()
     def detect(self):
@@ -138,7 +225,7 @@ class Dashboard(QObject):
             try:
                 result = self.payload(reply)
                 location = self.valid_location(result["city"], result["latitude"], result["longitude"], True)
-            except (KeyError, TypeError, ValueError):
+            except (KeyError, TypeError, ValueError, OverflowError):
                 self.location_status = "Lokasi IP tidak tersedia. Pilih kota."
                 self.changed.emit()
             else:
@@ -155,7 +242,14 @@ class Dashboard(QObject):
             self.changed.emit()
             return
         _, lat, lon, _ = self.coordinates()
-        query = urlencode({"latitude": lat, "longitude": lon, "current": "temperature_2m,weather_code"})
+        query = urlencode({
+            "latitude": lat,
+            "longitude": lon,
+            "current": "temperature_2m,weather_code",
+            "daily": "temperature_2m_max,temperature_2m_min",
+            "timezone": "auto",
+            "forecast_days": 1,
+        })
         reply = self.request("https://api.open-meteo.com/v1/forecast?" + query)
         self.weather_reply = reply
         self.weather_status = "Memuat cuaca…"
@@ -165,9 +259,16 @@ class Dashboard(QObject):
             if self.weather_reply == reply:
                 self.weather_reply = None
                 try:
-                    current = self.payload(reply)["current"]
+                    data = self.payload(reply)
+                    current = data["current"]
                     temperature = round(float(current["temperature_2m"]))
-                    self.weather = temperature, weather_label(int(current["weather_code"]))
+                    code = int(current["weather_code"])
+                    daily = data.get("daily") if isinstance(data.get("daily"), dict) else {}
+                    highs = daily.get("temperature_2m_max") or []
+                    lows = daily.get("temperature_2m_min") or []
+                    temp_high = round(float(highs[0])) if highs else None
+                    temp_low = round(float(lows[0])) if lows else None
+                    self.weather = (temperature, weather_label(code), code, temp_high, temp_low)
                 except (KeyError, TypeError, ValueError, OverflowError):
                     self.weather_status = "Cuaca tidak tersedia"
                     self.refresh_at = time.monotonic() + 60

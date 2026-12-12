@@ -1,7 +1,9 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Controls.impl
 import QtQuick.Layouts
+import QtQuick.Shapes
 import org.kde.layershell as LayerShell
 import org.kde.plasma.private.mpris as Media
 import org.kde.plasma.private.volume as Audio
@@ -14,33 +16,35 @@ Window {
     required property QtObject metrics
     required property QtObject dashboard
     property bool motionEnabled: true
+    property string fontDisplay: "sans-serif"
+    property string fontBody: "sans-serif"
+    property string fontMono: "monospace"
+
     readonly property bool animate: motionEnabled && activity.animateNotch
         && Qt.styleHints.accessibility.motionPreference !== Qt.ReducedMotion
-    Binding {
-        target: PoniTheme
-        property: "motionEnabled"
-        value: island.animate
-    }
-    Binding {
-        target: PoniTheme
-        property: "index"
-        value: island.activity.theme
-    }
+
+    Binding { target: PoniTheme; property: "motionEnabled"; value: island.animate }
+    Binding { target: PoniTheme; property: "index"; value: island.activity.theme }
+    Binding { target: PoniTheme; property: "fontDisplay"; value: island.fontDisplay }
+    Binding { target: PoniTheme; property: "fontBody"; value: island.fontBody }
+    Binding { target: PoniTheme; property: "fontMono"; value: island.fontMono }
+
     title: brand
     color: "transparent"
-    palette.window: PoniTheme.paper
-    palette.windowText: PoniTheme.ink
-    palette.base: PoniTheme.light
-    palette.text: PoniTheme.ink
+    palette.window: PoniTheme.bg
+    palette.windowText: PoniTheme.text
+    palette.base: PoniTheme.card
+    palette.text: PoniTheme.text
     palette.placeholderText: PoniTheme.muted
-    palette.button: PoniTheme.lilac
-    palette.buttonText: PoniTheme.ink
-    palette.mid: PoniTheme.ink
-    palette.highlight: PoniTheme.lime
-    palette.highlightedText: PoniTheme.ink
+    palette.button: PoniTheme.cardElevated
+    palette.buttonText: PoniTheme.text
+    palette.mid: PoniTheme.cardHover
+    palette.highlight: PoniTheme.accent
+    palette.highlightedText: PoniTheme.onAccent
+
     flags: Qt.FramelessWindowHint
-    width: 548
-    height: 320
+    width: 780
+    height: 368
     visible: ready && (alerting || !(activity.hideFullscreen && fullscreenDetected))
 
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop
@@ -62,19 +66,31 @@ Window {
     property date now: new Date()
     readonly property var activity: service.view
     readonly property var pages: [
-        { label: "Beranda", icon: "house" },
-        { label: "Media", icon: "audio-lines" },
-        { label: "Fokus", icon: "timer" },
-        { label: "Shelf", icon: "folder-open" },
-        { label: "To-do", icon: "list-todo" },
-        { label: "Salat", icon: "moon" },
-        { label: "Catatan", icon: "notebook-pen" },
-        { label: "Sistem", icon: "laptop-minimal" }
+        { label: "Widgets", shortLabel: "Beranda", icon: "house", width: 680 },
+        { label: "Media", shortLabel: "Media", icon: "audio-lines", width: 560 },
+        { label: "Fokus", shortLabel: "Fokus", icon: "timer", width: 680 },
+        { label: "Shelf", shortLabel: "Shelf", icon: "folder-open", width: 680 },
+        { label: "TodoList", shortLabel: "To-do", icon: "list-todo", width: 740 },
+        { label: "Salat", shortLabel: "Salat", icon: "moon", width: 720 },
+        { label: "Catatan", shortLabel: "Catatan", icon: "notebook-pen", width: 700 },
+        { label: "Sistem", shortLabel: "Sistem", icon: "laptop-minimal", width: 740 }
     ]
     readonly property int settingsIndex: pages.length
+    readonly property int expandedWidth: page < pages.length ? pages[page].width : 720
+    readonly property real focusProgress: activity.focusTotal > 0
+        ? Math.max(0, Math.min(1, (activity.focusTotal - activity.remaining) / activity.focusTotal))
+        : 0
+    readonly property real batteryProgress: (activity.batteryPercent ?? -1) >= 0
+        ? (activity.batteryPercent / 100.0) : -1
+    readonly property color batteryRingColor: batteryProgress < 0 ? PoniTheme.muted
+        : batteryProgress <= 0.2 ? PoniTheme.crimson
+        : batteryProgress <= 0.4 ? PoniTheme.amber
+        : PoniTheme.emerald
+    readonly property real earScale: expanded ? 1.0 : (compact || alerting ? 0.8 : 0.7)
     readonly property bool idleFace: visible && !alerting && !compact && !expanded && !liveStatus && !dropping
-    readonly property string liveStatus: activity.running ? "◷ " + elapsed(activity.remaining * 1000000)
-        : activity.nextTask ? "✓ " + elapsed(activity.nextTask * 1000000) : ""
+    readonly property string liveLabel: activity.running ? "Fokus" : activity.nextTask ? "To-do" : ""
+    readonly property string liveStatus: activity.running ? elapsed(activity.remaining * 1000000)
+        : activity.nextTask ? elapsed(activity.nextTask * 1000000) : ""
     readonly property bool dropping: fileDrop.containsDrag
     readonly property bool expanded: pinned && !alerting
     readonly property bool showClock: visible && (compact || expanded)
@@ -86,9 +102,27 @@ Window {
     property bool audioPlaying: false
     readonly property bool seekable: !!player?.canSeek && player.length > 0
 
+    readonly property color resolvedOutlineColor: {
+        if (alerting) return PoniTheme.crimson
+        if (dropping) return PoniTheme.emerald
+        return PoniTheme.shellBorder
+    }
+    readonly property real resolvedOutlineWidth: {
+        if (dropping) return 2
+        if (alerting) return 1.5
+        return PoniTheme.shellBorder === Qt.rgba(0, 0, 0, 0) ? 0 : PoniTheme.borderScale
+    }
+
     function openHome() {
         page = 0
         pinned = true
+    }
+
+    function openPage(index) {
+        if (index >= 0 && index <= settingsIndex) {
+            page = index
+            pinned = true
+        }
     }
 
     function updateAudio() {
@@ -108,10 +142,8 @@ Window {
     }
 
     onShowClockChanged: {
-        if (showClock)
-            updateClock()
-        else
-            clockTick.stop()
+        if (showClock) updateClock()
+        else clockTick.stop()
     }
 
     function elapsed(us) {
@@ -135,14 +167,13 @@ Window {
         if (!active && expanded && !hover.hovered)
             leaveDelay.restart()
     }
+
     Shortcut {
         sequence: "Escape"
         enabled: island.expanded || island.alerting
         onActivated: {
-            if (island.alerting)
-                island.dismissAlert()
-            else
-                island.pinned = false
+            if (island.alerting) island.dismissAlert()
+            else island.pinned = false
         }
     }
 
@@ -162,6 +193,7 @@ Window {
         onObjectAdded: Qt.callLater(island.updateAudio)
         onObjectRemoved: Qt.callLater(island.updateAudio)
     }
+
     Tasks.TasksModel {
         id: tasks
         filterByCurrentVirtualDesktop: true
@@ -190,6 +222,7 @@ Window {
         triggeredOnStart: true
         onTriggered: island.player?.updatePosition()
     }
+
     Timer {
         id: leaveDelay
         interval: 550
@@ -200,45 +233,130 @@ Window {
                 island.pinned = false
         }
     }
+
     Timer {
         id: clockTick
         onTriggered: { if (island.showClock) island.updateClock() }
     }
 
+    // Left Concave Outer Fillet (scales proportionally with idle/compact/expanded height)
+    Shape {
+        anchors.top: notch.top
+        anchors.right: notch.left
+        anchors.rightMargin: -1
+        width: 20
+        height: 20
+        preferredRendererType: Shape.CurveRenderer
+        transform: Scale {
+            origin.x: 20
+            origin.y: 0
+            xScale: island.earScale
+            yScale: island.earScale
+            Behavior on xScale { enabled: island.visible && island.animate; NumberAnimation { duration: PoniTheme.durationEnter; easing.type: Easing.OutCubic } }
+            Behavior on yScale { enabled: island.visible && island.animate; NumberAnimation { duration: PoniTheme.durationEnter; easing.type: Easing.OutCubic } }
+        }
+        ShapePath {
+            strokeWidth: -1
+            fillColor: PoniTheme.bg
+            PathSvg { path: "M 0 0 H 20 V 20 C 20 8.954 11.046 0 0 0 Z" }
+        }
+    }
+
+    // Right Concave Outer Fillet (scales proportionally with idle/compact/expanded height)
+    Shape {
+        anchors.top: notch.top
+        anchors.left: notch.right
+        anchors.leftMargin: -1
+        width: 20
+        height: 20
+        preferredRendererType: Shape.CurveRenderer
+        transform: Scale {
+            origin.x: 0
+            origin.y: 0
+            xScale: island.earScale
+            yScale: island.earScale
+            Behavior on xScale { enabled: island.visible && island.animate; NumberAnimation { duration: PoniTheme.durationEnter; easing.type: Easing.OutCubic } }
+            Behavior on yScale { enabled: island.visible && island.animate; NumberAnimation { duration: PoniTheme.durationEnter; easing.type: Easing.OutCubic } }
+        }
+        ShapePath {
+            strokeWidth: -1
+            fillColor: PoniTheme.bg
+            PathSvg { path: "M 20 0 H 0 V 20 C 0 8.954 8.954 0 20 0 Z" }
+        }
+    }
+
+    // Main Hardware Capsule
     Rectangle {
         id: notch
         objectName: "notch"
         anchors.horizontalCenter: parent.horizontalCenter
-        width: island.alerting ? 420 : island.expanded ? island.width
-            : island.compact || island.liveStatus || island.dropping ? (island.activity.smallNotch ? 182 : 220)
-            : (island.activity.smallNotch ? 132 : 164)
-        height: island.alerting ? 68 : island.expanded ? island.height : island.compact ? 46 : 34
-        color: island.alerting ? PoniTheme.paper : island.dropping ? PoniTheme.lilac : island.expanded ? PoniTheme.paper
-            : island.compact ? PoniTheme.lime : PoniTheme.idleFill
-        border.color: island.alerting || island.expanded || island.compact ? PoniTheme.ink : PoniTheme.idleAccent
-        border.width: 2
-        bottomLeftRadius: 6
+        y: 0
+        width: island.alerting ? 460
+            : island.expanded ? island.expandedWidth
+            : island.compact ? (island.activity.smallNotch ? 244 : 280)
+            : island.liveStatus || island.dropping ? (island.activity.smallNotch ? 228 : 264)
+            : island.audioPlaying ? (island.activity.smallNotch ? 148 : 172)
+            : (island.activity.smallNotch ? 112 : 136)
+        height: island.alerting ? 72
+            : island.expanded ? 348
+            : island.compact ? 38
+            : island.liveStatus || island.dropping ? 34
+            : (island.activity.smallNotch ? 26 : 30)
+        color: PoniTheme.bg
+        bottomLeftRadius: island.expanded ? PoniTheme.radiusXl
+            : island.alerting ? 22
+            : island.compact ? 18
+            : 14
         bottomRightRadius: bottomLeftRadius
         antialiasing: true
         clip: true
 
-        // The animation changes the artwork and pointer region inside the fixed Wayland window.
+        Behavior on color {
+            enabled: island.visible && island.animate
+            ColorAnimation { duration: 180; easing.type: Easing.OutCubic }
+        }
         Behavior on width {
             enabled: island.visible && island.animate
-            NumberAnimation { duration: 190; easing.type: Easing.OutCubic }
+            NumberAnimation {
+                duration: island.expanded || island.alerting ? PoniTheme.durationEnter : PoniTheme.durationExit
+                easing.type: island.expanded || island.alerting ? Easing.OutCubic : Easing.InOutCubic
+            }
         }
         Behavior on height {
             enabled: island.visible && island.animate
-            NumberAnimation { duration: 190; easing.type: Easing.OutCubic }
+            NumberAnimation {
+                duration: island.expanded || island.alerting ? PoniTheme.durationEnter : PoniTheme.durationExit
+                easing.type: island.expanded || island.alerting ? Easing.OutCubic : Easing.InOutCubic
+            }
+        }
+        Behavior on bottomLeftRadius {
+            enabled: island.visible && island.animate
+            NumberAnimation { duration: PoniTheme.durationEnter; easing.type: Easing.OutCubic }
+        }
+
+        // Flush side+bottom outline overlay (top clipped outside y<0 so zero top hairline!)
+        Rectangle {
+            z: 99
+            anchors.fill: parent
+            anchors.topMargin: -4
+            color: "transparent"
+            bottomLeftRadius: notch.bottomLeftRadius
+            bottomRightRadius: notch.bottomRightRadius
+            border.color: island.resolvedOutlineColor
+            border.width: island.resolvedOutlineWidth
+            visible: island.resolvedOutlineWidth > 0
+
+            Behavior on border.color {
+                enabled: island.animate
+                ColorAnimation { duration: 160 }
+            }
         }
 
         HoverHandler {
             id: hover
             onHoveredChanged: {
-                if (hovered)
-                    leaveDelay.stop()
-                else if (island.expanded)
-                    leaveDelay.restart()
+                if (hovered) leaveDelay.stop()
+                else if (island.expanded) leaveDelay.restart()
             }
         }
 
@@ -260,83 +378,175 @@ Window {
             }
         }
 
-        PoniEyes {
-            objectName: "eyes"
-            anchors.centerIn: parent
-            visible: island.idleFace && (island.activity.showEyes || island.audioPlaying)
-            showEyes: island.activity.showEyes
-            playingAudio: island.audioPlaying
+        // STATE 1: COMPACT IDLE CAPSULE (Battery Ring on left ONLY when audio is playing + Eyes center + Wave right)
+        RowLayout {
+            objectName: "idleCluster"
+            anchors.fill: parent
+            anchors.leftMargin: 14
+            anchors.rightMargin: 14
+            spacing: 8
+            opacity: island.idleFace && (island.activity.showEyes || island.audioPlaying) ? 1 : 0
+            visible: opacity > 0
+            Behavior on opacity { enabled: island.animate; NumberAnimation { duration: PoniTheme.durationState } }
+
+            // Battery Indicator Ring (shown in idle specifically when music/audio is playing!)
+            PoniRing {
+                objectName: "idleBatteryRing"
+                visible: island.audioPlaying && island.batteryProgress >= 0
+                implicitWidth: 14
+                implicitHeight: 14
+                strokeWidth: 2.2
+                progress: island.batteryProgress >= 0 ? island.batteryProgress : 0
+                accentColor: island.batteryRingColor
+            }
+
+            Item { Layout.fillWidth: true }
+
+            PoniEyes {
+                objectName: "eyes"
+                visible: island.activity.showEyes
+                showEyes: island.activity.showEyes
+                playingAudio: false
+                styleIndex: island.activity.eyeStyle
+                sizeIndex: island.activity.eyeSize ?? 1
+            }
+
+            Item { Layout.fillWidth: true }
+
+            PoniWave {
+                objectName: "idleAudioWave"
+                visible: island.audioPlaying
+                playing: island.audioPlaying
+                barHeight: 12
+                activeColor: island.activity.eyeStyle === 1 ? PoniTheme.sky : PoniTheme.text
+            }
         }
 
         Text {
             anchors.centerIn: parent
             visible: island.idleFace && !island.activity.showEyes && !island.audioPlaying
             text: "poniden"
-            color: PoniTheme.idleAccent
-            font.bold: true
-            font.pixelSize: 13
+            color: PoniTheme.muted
+            font.family: PoniTheme.fontDisplay
+            font.weight: Font.Bold
+            font.pixelSize: 12
         }
 
+        // STATE 2: COMPACT HOVER PILL (Workroom 02 — Battery Ring + Clock + Waveform)
         RowLayout {
             id: status
             objectName: "status"
-            anchors.centerIn: parent
-            spacing: 18
+            anchors.fill: parent
+            anchors.leftMargin: 15
+            anchors.rightMargin: 15
+            spacing: 10
             opacity: island.compact ? 1 : 0
             visible: opacity > 0 && !island.alerting && !island.expanded && !island.dropping
-            Behavior on opacity {
-                enabled: island.animate
-                NumberAnimation { duration: 120 }
-            }
+            Behavior on opacity { enabled: island.animate; NumberAnimation { duration: PoniTheme.durationState } }
 
-            Text {
-                text: Qt.formatTime(island.now, "HH:mm")
-                color: PoniTheme.ink
-                font.family: "monospace"
-                font.pixelSize: 20
-                font.bold: true
-            }
-
-            Rectangle {
-                visible: island.activity.showBattery
-                Layout.preferredWidth: batteryRow.implicitWidth + 14
-                Layout.preferredHeight: 26
-                color: PoniTheme.lilac
-                radius: 5
-                border.width: 1
-                border.color: PoniTheme.ink
-
-                RowLayout {
-                    id: batteryRow
-                    anchors.centerIn: parent
-                    spacing: 5
-                    Text {
-                        text: "BAT"
-                        color: PoniTheme.ink
-                        font.pixelSize: 10
-                        font.bold: true
-                    }
-                    Text {
-                        objectName: "batteryStatus"
-                        text: island.activity.battery || "N/A"
-                        color: PoniTheme.ink
-                        font.pixelSize: 13
-                        font.bold: true
-                        Accessible.name: "Baterai " + text
-                    }
+            // Left: Battery Indicator Ring
+            RowLayout {
+                spacing: 6
+                PoniRing {
+                    visible: island.batteryProgress >= 0
+                    implicitWidth: 18
+                    implicitHeight: 18
+                    strokeWidth: 2.5
+                    progress: island.batteryProgress >= 0 ? island.batteryProgress : 0
+                    accentColor: island.batteryRingColor
+                }
+                Text {
+                    objectName: "batteryStatus"
+                    visible: island.activity.showBattery && island.activity.battery !== ""
+                    text: island.activity.battery
+                    color: island.batteryRingColor
+                    font.family: PoniTheme.fontMono
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                    Accessible.name: "Baterai " + text
                 }
             }
+
+            Item { Layout.fillWidth: true }
+
+            // Center: Tabular Clock
+            Text {
+                text: Qt.formatTime(island.now, "HH:mm")
+                color: PoniTheme.text
+                font.family: PoniTheme.fontMono
+                font.pixelSize: 13
+                font.weight: Font.DemiBold
+            }
+
+            Item { Layout.fillWidth: true }
+
+            // Right: 5-Bar Audio Waveform
+            PoniWave {
+                playing: island.audioPlaying
+                barHeight: 14
+                activeColor: PoniTheme.text
+                idleColor: PoniTheme.subtle
+            }
         }
 
-        Text {
-            anchors.centerIn: parent
+        // STATE 2B / 3: LIVE STATUS BAR (Pomodoro / To-do < 1h) OR DRAG-AND-DROP OVERLAY (Workroom 02)
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 18
+            anchors.rightMargin: 18
+            spacing: 10
             visible: !island.alerting && !island.expanded && (island.dropping || (!island.compact && !!island.liveStatus))
-            text: island.dropping ? "▣  Lepas ke Shelf" : island.liveStatus
-            color: island.dropping ? PoniTheme.ink : PoniTheme.idleAccent
-            font.bold: true
-            font.pixelSize: 13
+
+            RowLayout {
+                visible: !island.dropping
+                spacing: 8
+                Rectangle {
+                    width: 8; height: 8; radius: 4
+                    color: PoniTheme.amber
+                }
+                Text {
+                    text: island.liveLabel
+                    color: PoniTheme.text
+                    font.family: PoniTheme.fontBody
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                }
+            }
+
+            RowLayout {
+                visible: island.dropping
+                Layout.alignment: Qt.AlignHCenter
+                Layout.fillWidth: true
+                spacing: 8
+                Item { Layout.fillWidth: true }
+                ColorImage {
+                    source: "icons/folder-open.svg"
+                    sourceSize: Qt.size(16, 16)
+                    color: PoniTheme.emerald
+                }
+                Text {
+                    text: "Lepas untuk simpan ke Shelf"
+                    color: PoniTheme.text
+                    font.family: PoniTheme.fontBody
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                }
+                Item { Layout.fillWidth: true }
+            }
+
+            Item { Layout.fillWidth: true; visible: !island.dropping }
+
+            Text {
+                visible: !island.dropping
+                text: island.liveStatus
+                color: PoniTheme.amber
+                font.family: PoniTheme.fontMono
+                font.pixelSize: 13
+                font.weight: Font.DemiBold
+            }
         }
 
+        // Click collapsed/compact pill to expand
         MouseArea {
             anchors.fill: parent
             enabled: !island.expanded && !island.alerting
@@ -348,128 +558,250 @@ Window {
             onClicked: island.openHome()
         }
 
+        // STATE 4: ALERT OVERLAY (Workroom 02 — Crimson LayerOverlay + Tutup (Esc))
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 14
-            anchors.rightMargin: 12
-            spacing: 10
+            anchors.leftMargin: 20
+            anchors.rightMargin: 18
+            spacing: 12
             visible: island.alerting
             Accessible.role: Accessible.AlertMessage
 
+            Rectangle {
+                Layout.preferredWidth: 34
+                Layout.preferredHeight: 34
+                radius: 17
+                color: PoniTheme.crimsonTint
+                border.width: 1
+                border.color: PoniTheme.crimson
+
+                PoniRing {
+                    anchors.centerIn: parent
+                    implicitWidth: 18
+                    implicitHeight: 18
+                    progress: 1.0
+                    accentColor: PoniTheme.crimson
+                }
+            }
+
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: 3
+                spacing: 2
                 Text {
                     text: island.alertTitle
-                    color: PoniTheme.ink
-                    font.pixelSize: 16
-                    font.bold: true
+                    color: PoniTheme.text
+                    font.family: PoniTheme.fontDisplay
+                    font.pixelSize: 14
+                    font.weight: Font.Bold
                 }
                 Text {
                     Layout.fillWidth: true
                     text: island.alertMessage
-                    color: PoniTheme.ink
+                    color: PoniTheme.muted
+                    font.family: PoniTheme.fontBody
                     font.pixelSize: 12
                     wrapMode: Text.WordWrap
                 }
             }
+
             PoniButton {
-                text: "Tutup"
+                text: "Tutup (Esc)"
+                variant: "danger"
+                implicitHeight: 30
                 Accessible.name: "Hentikan suara dan tutup pengingat"
                 onClicked: island.dismissAlert()
             }
         }
 
+        // STATE 5: EXPANDED DYNAMIC ISLAND HUB
         ColumnLayout {
             id: expandedPanel
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 10
-            width: island.width - 38
-            height: island.height - 25
-            spacing: 5
+            anchors.fill: parent
+            anchors.leftMargin: 22
+            anchors.rightMargin: 22
+            anchors.topMargin: 12
+            anchors.bottomMargin: 12
+            spacing: 10
             enabled: island.expanded
             opacity: island.expanded ? 1 : 0
             visible: opacity > 0 && !island.alerting
+
             transform: Translate {
-                y: island.expanded ? 0 : -6
+                y: island.expanded ? 0 : -8
                 Behavior on y {
                     enabled: island.animate
-                    NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
                 }
             }
             Behavior on opacity {
                 enabled: island.animate
-                NumberAnimation { duration: 160 }
+                NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
             }
 
+            // TOP BAR
             Item {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 29
+                Layout.preferredHeight: 30
 
-                Text {
-                    anchors.centerIn: parent
-                    objectName: "headerDate"
-                    text: island.page === 0 ? Qt.formatTime(island.now, "HH:mm")
-                        : island.now.toLocaleString(Qt.locale("id_ID"), "dddd, d MMM yyyy   HH:mm")
-                    color: PoniTheme.ink
-                    font.pixelSize: 13
-                    font.weight: Font.DemiBold
-                }
-
-                Text {
+                // Left: Branded Module Title
+                Row {
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
-                    text: island.page === 0 ? "PONIDEN" : island.activity.battery
-                    color: PoniTheme.ink
-                    font.bold: island.page === 0
-                    font.pixelSize: 12
+                    spacing: 0
+
+                    Text {
+                        text: island.page === 4 ? "Todo"
+                            : island.page === island.settingsIndex ? "Setelan"
+                            : island.pages[island.page].label
+                        color: PoniTheme.text
+                        font.family: PoniTheme.fontDisplay
+                        font.pixelSize: 15
+                        font.weight: Font.Bold
+                    }
+                    Text {
+                        visible: island.page === 4
+                        text: "List"
+                        color: PoniTheme.emerald
+                        font.family: PoniTheme.fontDisplay
+                        font.pixelSize: 15
+                        font.weight: Font.Bold
+                    }
                 }
 
-                PoniButton {
-                    objectName: "settingsButton"
-                    anchors.right: closeButton.left
-                    anchors.rightMargin: 5
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 34
-                    height: 27
-                    icon.source: "icons/settings.svg"
-                    ToolTip.visible: hovered
-                    ToolTip.text: "Pengaturan"
-                    highlighted: island.page === island.settingsIndex
-                    Accessible.name: "Pengaturan tampilan"
-                    onClicked: {
-                        if (island.page === island.settingsIndex) {
-                            island.page = island.previousPage
-                        } else {
-                            island.previousPage = island.page
-                            island.page = island.settingsIndex
+                // Center: Battery Indicator Ring + Date + Tabular Clock + Live Countdown Pill
+                RowLayout {
+                    anchors.centerIn: parent
+                    spacing: 8
+
+                    Item {
+                        visible: island.batteryProgress >= 0
+                        Layout.preferredWidth: 16
+                        Layout.preferredHeight: 16
+
+                        PoniRing {
+                            objectName: "headerBatteryRing"
+                            anchors.fill: parent
+                            strokeWidth: 2.5
+                            progress: island.batteryProgress >= 0 ? island.batteryProgress : 0
+                            accentColor: island.batteryRingColor
+                        }
+
+                        MouseArea {
+                            id: headerBatHover
+                            anchors.fill: parent
+                            hoverEnabled: true
+                        }
+                        ToolTip.visible: headerBatHover.containsMouse && island.activity.battery !== ""
+                        ToolTip.text: "Baterai " + island.activity.battery
+                    }
+
+                    Text {
+                        objectName: "headerDate"
+                        text: island.now.toLocaleString(Qt.locale("id_ID"), "ddd d MMM yyyy")
+                        color: PoniTheme.text
+                        font.family: PoniTheme.fontBody
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                    }
+
+                    Text {
+                        text: Qt.formatTime(island.now, "HH:mm")
+                        color: PoniTheme.text
+                        font.family: PoniTheme.fontMono
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                    }
+
+                    Rectangle {
+                        visible: island.dropping || island.liveStatus !== ""
+                        Layout.preferredWidth: livePillText.implicitWidth + 14
+                        Layout.preferredHeight: 20
+                        radius: 10
+                        color: island.dropping ? PoniTheme.emeraldTint : PoniTheme.cardElevated
+                        border.width: 1
+                        border.color: island.dropping ? PoniTheme.emerald : PoniTheme.ghostBorder
+
+                        Text {
+                            id: livePillText
+                            anchors.centerIn: parent
+                            text: island.dropping ? "Lepas ke Shelf" : (island.liveLabel + " · " + island.liveStatus)
+                            color: island.dropping ? PoniTheme.emeraldBright : PoniTheme.amber
+                            font.family: PoniTheme.fontMono
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
                         }
                     }
                 }
 
-                PoniButton {
-                    id: closeButton
+                // Right: Waveform + Battery + Settings + Close
+                RowLayout {
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 34
-                    height: 27
-                    icon.source: "icons/x.svg"
-                    ToolTip.visible: hovered
-                    ToolTip.text: "Tutup panel"
-                    Accessible.name: "Tutup panel"
-                    onClicked: island.pinned = false
-                }
+                    spacing: 6
 
-                Text {
-                    anchors.right: parent.right
-                    anchors.rightMargin: 81
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: island.dropping ? "Lepas ke Shelf" : island.liveStatus
-                    color: PoniTheme.ink
-                    font.pixelSize: 12
+                    PoniWave {
+                        visible: island.audioPlaying
+                        playing: island.audioPlaying
+                        barHeight: 14
+                        Layout.rightMargin: 4
+                    }
+
+                    Rectangle {
+                        visible: island.activity.battery !== "" && !island.audioPlaying
+                        Layout.preferredWidth: headerBat.implicitWidth + 12
+                        Layout.preferredHeight: 22
+                        radius: 11
+                        color: PoniTheme.card
+                        border.width: 1
+                        border.color: PoniTheme.ghostBorder
+                        Text {
+                            id: headerBat
+                            anchors.centerIn: parent
+                            text: island.activity.battery
+                            color: PoniTheme.emerald
+                            font.family: PoniTheme.fontMono
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                        }
+                    }
+
+                    PoniButton {
+                        objectName: "settingsButton"
+                        variant: "ghost"
+                        circular: true
+                        implicitHeight: 28
+                        iconSize: 15
+                        icon.source: "icons/settings.svg"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Setelan"
+                        highlighted: island.page === island.settingsIndex
+                        Accessible.name: "Setelan tampilan dan perilaku"
+                        onClicked: {
+                            if (island.page === island.settingsIndex) {
+                                island.page = island.previousPage
+                            } else {
+                                island.previousPage = island.page
+                                island.page = island.settingsIndex
+                            }
+                        }
+                    }
+
+                    PoniButton {
+                        id: closeButton
+                        variant: "ghost"
+                        circular: true
+                        implicitHeight: 28
+                        iconSize: 15
+                        icon.source: "icons/x.svg"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Tutup panel"
+                        Accessible.name: "Tutup panel"
+                        onClicked: island.pinned = false
+                    }
                 }
             }
 
+            // MAIN CONTENT STACK WITH SMOOTH CROSS-FADE + MICRO-SLIDE
             StackLayout {
                 id: panel
                 Layout.fillWidth: true
@@ -482,189 +814,195 @@ Window {
                         dashboard: island.dashboard
                         metrics: island.metrics
                         activity: island.activity
+                        tasks: island.service.todoItems
+                        now: island.now
+                        onOpenTodo: island.page = 4
+                    }
+                }
+                Component {
+                    id: mediaPage
+                    MediaPage {
+                        service: island.service
+                        player: island.player
+                        track: island.track
+                        artist: island.artist
+                        playing: island.playing
+                        audioPlaying: island.audioPlaying
+                        seekable: island.seekable
+                        fxMode: island.activity.mediaFx ?? 0
+                    }
+                }
+                Component {
+                    id: focusPage
+                    FocusPage {
+                        service: island.service
+                        activity: island.activity
+                        remaining: island.elapsed(island.activity.remaining * 1000000)
+                    }
+                }
+                Component {
+                    id: shelfPage
+                    ShelfPage {
+                        service: island.service
+                        files: island.service.shelfFiles
+                    }
+                }
+                Component {
+                    id: todoPage
+                    TodoPage {
+                        service: island.service
+                        activity: island.activity
+                        tasks: island.service.todoItems
                         now: island.now
                     }
                 }
-
                 Component {
-                    id: mediaPage
-                    ColumnLayout {
-                        spacing: 5
-                        RowLayout {
-                            spacing: 14
-                            Rectangle {
-                                Layout.preferredWidth: 68
-                                Layout.preferredHeight: 68
-                                color: PoniTheme.lilac
-                                clip: true
-                                Image {
-                                    id: cover
-                                    anchors.fill: parent
-                                    source: island.player?.artUrl || ""
-                                    sourceSize.width: 136
-                                    sourceSize.height: 136
-                                    asynchronous: true
-                                    fillMode: Image.PreserveAspectCrop
-                                }
-                                Text {
-                                    anchors.centerIn: parent
-                                    visible: cover.status !== Image.Ready
-                                    text: "♫"
-                                    font.pixelSize: 27
-                                    color: PoniTheme.ink
-                                }
-                                Rectangle {
-                                    anchors.fill: parent
-                                    color: "transparent"
-                                    border.color: PoniTheme.ink
-                                    border.width: 2
-                                }
-                            }
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 3
-                                Text {
-                                    Layout.fillWidth: true
-                                    elide: Text.ElideRight
-                                    text: island.track || "Belum ada musik"
-                                    color: PoniTheme.ink
-                                    font.pixelSize: 19
-                                    font.bold: true
-                                }
-                                Text {
-                                    Layout.fillWidth: true
-                                    elide: Text.ElideRight
-                                    text: island.artist || "Putar lagu untuk mulai"
-                                    color: PoniTheme.muted
-                                    font.pixelSize: 13
-                                }
-                            }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Text { text: island.elapsed(island.player?.position ?? 0); color: PoniTheme.ink }
-                            Slider {
-                                id: timeline
-                                Layout.fillWidth: true
-                                Accessible.name: "Posisi lagu"
-                                enabled: island.seekable
-                                live: false
-                                to: island.player?.length > 0 ? island.player.length : 1
-                                value: island.player?.position ?? 0
-                                onMoved: {
-                                    if (!pressed && island.seekable)
-                                        island.player.position = Math.round(value)
-                                }
-                                onPressedChanged: {
-                                    if (!pressed && island.seekable)
-                                        island.player.position = Math.round(from + position * (to - from))
-                                }
-                                background: Rectangle {
-                                    x: timeline.leftPadding
-                                    y: (timeline.height - height) / 2
-                                    width: timeline.availableWidth
-                                    height: 6
-                                    border.width: 1
-                                    border.color: PoniTheme.ink
-                                    color: PoniTheme.edge
-                                    Rectangle {
-                                        width: parent.width * timeline.visualPosition
-                                        height: parent.height
-                                        color: PoniTheme.ink
-                                    }
-                                }
-                                handle: Rectangle {
-                                    x: timeline.leftPadding + timeline.visualPosition * (timeline.availableWidth - width)
-                                    y: (timeline.height - height) / 2
-                                    width: 12; height: 12
-                                    border.width: 2
-                                    border.color: PoniTheme.ink
-                                    color: timeline.visualFocus ? PoniTheme.lilac : PoniTheme.lime
-                                    visible: timeline.enabled
-                                }
-                            }
-                            Text {
-                                text: "−" + island.elapsed((island.player?.length ?? 0) - (island.player?.position ?? 0))
-                                color: PoniTheme.ink
-                            }
-                        }
-
-                        RowLayout {
-                            Layout.alignment: Qt.AlignHCenter
-                            PoniButton {
-                                text: "⏮"; Accessible.name: "Lagu sebelumnya"
-                                enabled: !!island.player?.canGoPrevious
-                                onClicked: island.player.Previous()
-                            }
-                            PoniButton {
-                                text: island.playing ? "⏸" : "▶"
-                                Accessible.name: island.playing ? "Jeda" : "Putar"
-                                enabled: island.playing ? !!island.player?.canPause : !!island.player?.canPlay
-                                onClicked: island.player.PlayPause()
-                            }
-                            PoniButton {
-                                text: "⏭"; Accessible.name: "Lagu berikutnya"
-                                enabled: !!island.player?.canGoNext
-                                onClicked: island.player.Next()
-                            }
-                        }
+                    id: prayerPage
+                    PrayerPage {
+                        service: island.service
+                        activity: island.activity
+                        now: island.now
                     }
                 }
-
-                Component { id: focusPage; FocusPage { service: island.service; activity: island.activity; remaining: island.elapsed(island.activity.remaining * 1000000) } }
-                Component { id: shelfPage; ShelfPage { service: island.service; files: island.service.shelfFiles } }
-                Component { id: todoPage; TodoPage { service: island.service; tasks: island.service.todoItems } }
-                Component { id: prayerPage; PrayerPage { service: island.service; activity: island.activity } }
-                Component { id: notesPage; NotesPage { service: island.service } }
-                Component { id: systemPage; SystemPage { objectName: "systemPage"; metrics: island.metrics; monitoring: island.expanded && island.visible && island.page === 7 } }
-
-                Component { id: settingsPage; SettingsPage { service: island.service; brand: island.brand } }
+                Component {
+                    id: notesPage
+                    NotesPage {
+                        service: island.service
+                    }
+                }
+                Component {
+                    id: systemPage
+                    SystemPage {
+                        objectName: "systemPage"
+                        metrics: island.metrics
+                        monitoring: island.expanded && island.visible && island.page === 7
+                    }
+                }
+                Component {
+                    id: settingsPage
+                    SettingsPage {
+                        service: island.service
+                    }
+                }
 
                 Repeater {
                     model: [homePage, mediaPage, focusPage, shelfPage, todoPage,
                             prayerPage, notesPage, systemPage, settingsPage]
                     delegate: Loader {
+                        id: pageLoader
                         required property Component modelData
                         required property int index
                         objectName: "pageLoader"
                         readonly property bool selected: island.expanded && island.visible && island.page === index
                         property bool visited: false
-                        // Keep drafts and selections only in tabs that can hold them.
                         active: selected || (visited && (modelData === focusPage || modelData === shelfPage
                             || modelData === todoPage || modelData === prayerPage || modelData === notesPage))
                         onSelectedChanged: { if (selected) visited = true }
                         sourceComponent: modelData
+
+                        opacity: selected ? 1 : 0
+                        Behavior on opacity {
+                            enabled: island.animate
+                            NumberAnimation { duration: 170; easing.type: Easing.OutCubic }
+                        }
+                        transform: Translate {
+                            y: pageLoader.selected ? 0 : 6
+                            Behavior on y {
+                                enabled: island.animate
+                                NumberAnimation { duration: 190; easing.type: Easing.OutCubic }
+                            }
+                        }
                     }
                 }
             }
 
-            Rectangle {
+            // BOTTOM NOTCHOS PILL NAVIGATION DOCK
+            Item {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 1
-                color: PoniTheme.edge
-            }
+                Layout.preferredHeight: 36
 
-            GridLayout {
-                Layout.fillWidth: true
-                columns: island.pages.length
-                uniformCellWidths: true
-                columnSpacing: 6
-                rowSpacing: 4
-                Repeater {
-                    model: island.pages
-                    PoniButton {
-                        required property var modelData
-                        required property int index
-                        objectName: "navButton"
-                        icon.source: "icons/" + modelData.icon + ".svg"
-                        Accessible.name: modelData.label
-                        ToolTip.visible: hovered
-                        ToolTip.text: modelData.label
-                        Layout.preferredHeight: 34
-                        Layout.fillWidth: true
-                        highlighted: island.page === index
-                        onClicked: island.page = index
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: navRow.implicitWidth + 10
+                    height: 36
+                    radius: 18
+                    color: PoniTheme.card
+                    border.width: 1
+                    border.color: PoniTheme.ghostBorder
+
+                    Behavior on width {
+                        enabled: island.animate
+                        NumberAnimation { duration: 190; easing.type: Easing.OutCubic }
+                    }
+
+                    Row {
+                        id: navRow
+                        anchors.centerIn: parent
+                        spacing: 3
+
+                        Repeater {
+                            model: island.pages
+                            delegate: Button {
+                                id: navBtn
+                                required property var modelData
+                                required property int index
+                                objectName: "navButton"
+                                readonly property bool isCurrent: island.page === index
+                                implicitHeight: 28
+                                implicitWidth: isCurrent ? (navContent.implicitWidth + 20) : 34
+                                hoverEnabled: true
+                                Accessible.name: modelData.shortLabel
+                                ToolTip.visible: hovered && !isCurrent
+                                ToolTip.text: modelData.shortLabel
+                                onClicked: island.page = index
+
+                                HoverHandler { cursorShape: Qt.PointingHandCursor }
+
+                                Behavior on implicitWidth {
+                                    enabled: island.animate
+                                    NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+                                }
+
+                                background: Rectangle {
+                                    radius: 14
+                                    color: navBtn.isCurrent ? PoniTheme.cardElevated
+                                        : navBtn.hovered ? Qt.rgba(PoniTheme.isLight ? 0 : 1, PoniTheme.isLight ? 0 : 1, PoniTheme.isLight ? 0 : 1, 0.06)
+                                        : "transparent"
+                                    border.width: navBtn.visualFocus ? 2 : (navBtn.isCurrent ? 1 : 0)
+                                    border.color: navBtn.visualFocus ? PoniTheme.emerald : PoniTheme.ghostBorderStrong
+                                    scale: !island.animate ? 1.0 : navBtn.down ? 0.94 : 1.0
+
+                                    Behavior on color { enabled: island.animate; ColorAnimation { duration: PoniTheme.durationState } }
+                                    Behavior on scale { enabled: island.animate; NumberAnimation { duration: 90 } }
+                                }
+
+                                contentItem: Row {
+                                    id: navContent
+                                    anchors.centerIn: parent
+                                    spacing: 6
+
+                                    ColorImage {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        source: "icons/" + navBtn.modelData.icon + ".svg"
+                                        sourceSize: Qt.size(15, 15)
+                                        color: navBtn.isCurrent
+                                            ? (navBtn.index === 4 ? PoniTheme.emerald : PoniTheme.text)
+                                            : (navBtn.hovered ? PoniTheme.text : PoniTheme.muted)
+                                        Behavior on color { enabled: island.animate; ColorAnimation { duration: PoniTheme.durationState } }
+                                    }
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        visible: navBtn.isCurrent
+                                        text: navBtn.modelData.shortLabel
+                                        color: PoniTheme.text
+                                        font.family: PoniTheme.fontBody
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

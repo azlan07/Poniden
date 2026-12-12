@@ -65,18 +65,28 @@ class Activities(QObject):
             "city": "Jakarta", "prayer_alerts": False, "last_prayer": "",
             "hide_fullscreen": True, "small_notch": False, "show_eyes": True,
             "show_battery": True, "animate_notch": True, "theme": 0,
-            "focus_volume": 100, "prayer_volume": 100,
+            "home_layout": 0, "eye_style": 0, "eye_size": 1,
+            "media_fx": 0, "focus_volume": 100, "prayer_volume": 100,
         }
         try:
             saved = json.loads(self.settings.value("data", "{}"))
             if isinstance(saved, dict):
-                self.state.update(saved)
+                for key in self.state:
+                    if key in saved:
+                        self.state[key] = saved[key]
         except (TypeError, ValueError):
             pass
         for key in ("focus_volume", "prayer_volume"):
             value = self.state[key]
             if type(value) is not int or not 0 <= value <= 100:
                 self.state[key] = 100
+        for key, limit, default in (
+            ("theme", 4, 0), ("eye_style", 4, 0),
+            ("home_layout", 3, 0), ("eye_size", 3, 1), ("media_fx", 3, 0),
+        ):
+            value = self.state[key]
+            if type(value) is not int or value not in range(limit):
+                self.state[key] = default
         self.snapshot = {}
         self.last_battery_read = float("-inf")
         self.last_shelf_read = float("-inf")
@@ -151,22 +161,27 @@ class Activities(QObject):
             key = f"{city}/{city_day}/{name}"
             if check_reminders and s["prayer_alerts"] and minute == minute_now and s["last_prayer"] != key:
                 s["last_prayer"] = key
-                alerts.append(("Salat", f"Waktunya {name} di {city}."))
+                alerts.append((f"Salat:{name}", f"Waktunya {name} di {city}."))
 
         remaining = max(0, s["deadline"] - now) if s["deadline"] else s["remaining"]
         clock = time.monotonic()
         if refresh_battery or clock - self.last_battery_read >= 15:
-            battery = self.battery()
+            battery_label, battery_pct, battery_charging = self.battery_info()
             self.last_battery_read = clock
         else:
-            battery = self.snapshot["battery"]
+            battery_label = self.snapshot["battery"]
+            battery_pct = self.snapshot["batteryPercent"]
+            battery_charging = self.snapshot["batteryCharging"]
         next_task = min((task["due"] for task in s["tasks"]
                          if not task["done"] and 0 < task["due"] - now <= 3600), default=now)
         interval = 1000 if s["deadline"] or next_task > now else 15000
         next_prayer, prayer_minute = next(
             ((name, minute) for name, minute in prayers if minute > minute_now),
-            ("Subuh besok", 24 * 60),
+            ("Subuh", prayers[0][1] + 24 * 60),
         )
+        next_prayer_time = f"{(prayer_minute % (24 * 60)) // 60:02}:{prayer_minute % 60:02}"
+        mins_left = max(0, prayer_minute - minute_now)
+        next_prayer_countdown = f"-{mins_left // 60:02}:{mins_left % 60:02}"
         if s["prayer_alerts"]:
             until_prayer = (prayer_minute - minute_now) * 60_000
             until_prayer -= city_now.second * 1000 + city_now.microsecond // 1000
@@ -175,12 +190,54 @@ class Activities(QObject):
             self.timer.start(interval)
         paths = tuple(s["files"])
         if paths != self.shelf_paths or clock - self.last_shelf_read >= 15:
-            files = [{"url": QUrl.fromLocalFile(path).toString(), "name": Path(path).name,
-                      "exists": Path(path).exists()} for path in paths]
+            home_str = str(Path.home())
+            files = []
+            for path_str in paths:
+                p = Path(path_str)
+                exists = p.exists()
+                is_dir = p.is_dir() if exists else False
+                parent_str = str(p.parent)
+                if parent_str.startswith(home_str):
+                    parent_str = "~" + parent_str[len(home_str):]
+                size_label = "Folder" if is_dir else ""
+                if exists and not is_dir:
+                    try:
+                        sz = p.stat().st_size
+                        if sz >= 1024 * 1024:
+                            size_label = f"{sz / (1024 * 1024):.1f} MB"
+                        elif sz >= 1024:
+                            size_label = f"{sz / 1024:.0f} KB"
+                        else:
+                            size_label = f"{sz} B"
+                    except OSError:
+                        size_label = ""
+                files.append({
+                    "url": QUrl.fromLocalFile(path_str).toString(),
+                    "name": p.name,
+                    "exists": exists,
+                    "isDir": is_dir,
+                    "parentDir": parent_str,
+                    "sizeLabel": size_label,
+                })
             self.shelf_paths = paths
             self.last_shelf_read = clock
         else:
             files = self.snapshot["files"]
+        task_items = []
+        done_count = 0
+        for i, task in enumerate(s["tasks"]):
+            if task["done"]:
+                done_count += 1
+            due_ts = task["due"]
+            due_dt = datetime.fromtimestamp(due_ts) if due_ts else None
+            task_items.append({
+                **task,
+                "index": i,
+                "when": due_dt.strftime("%d/%m %H:%M") if due_dt else "",
+                "dueDay": due_dt.strftime("%Y-%m-%d") if due_dt else "",
+                "dueTime": due_dt.strftime("%H:%M") if due_dt else "",
+            })
+        total_tasks = len(task_items)
         values = {
             "nextTask": next_task - now,
             "phaseIndex": s["phase"],
@@ -193,17 +250,25 @@ class Activities(QObject):
             "focusTotal": self.phase_seconds(),
             "focusVolume": s["focus_volume"], "prayerVolume": s["prayer_volume"],
             "files": files,
-            "tasks": [{**task, "index": i,
-                       "when": datetime.fromtimestamp(task["due"]).strftime("%d/%m %H:%M") if task["due"] else ""}
-                      for i, task in enumerate(s["tasks"])],
+            "tasks": task_items,
+            "tasksDone": done_count,
+            "tasksTotal": total_tasks,
+            "taskProgress": (done_count / total_tasks) if total_tasks else 0.0,
             "city": city, "cities": list(CITIES), "prayerAlerts": s["prayer_alerts"],
             "prayers": [{"name": name, "time": f"{minute // 60:02}:{minute % 60:02}"}
                         for name, minute in prayers],
             "nextPrayer": next_prayer,
-            "battery": battery, "hideFullscreen": s["hide_fullscreen"],
+            "nextPrayerTime": next_prayer_time,
+            "nextPrayerCountdown": next_prayer_countdown,
+            "battery": battery_label,
+            "batteryPercent": battery_pct,
+            "batteryCharging": battery_charging,
+            "hideFullscreen": s["hide_fullscreen"],
             "smallNotch": s["small_notch"], "showEyes": s["show_eyes"],
             "showBattery": s["show_battery"], "animateNotch": s["animate_notch"],
             "theme": s["theme"] if s["theme"] in range(4) else 0,
+            "homeLayout": s["home_layout"], "eyeStyle": s["eye_style"],
+            "eyeSize": s["eye_size"], "mediaFx": s["media_fx"],
         }
         if values != self.snapshot:
             lists_changed = any(values[key] != self.snapshot.get(key) for key in ("files", "tasks"))
@@ -218,7 +283,7 @@ class Activities(QObject):
                 self.reminder.emit(title, message)
 
     @staticmethod
-    def battery():
+    def battery_info():
         supplies = Path("/sys/class/power_supply")
 
         def read(path):
@@ -230,9 +295,14 @@ class Activities(QObject):
         batteries = [p for p in supplies.glob("*") if read(p / "type") == "Battery"]
         levels = [int(level) for p in batteries if (level := read(p / "capacity")).isdigit()]
         if not levels:
-            return ""
+            return "", -1, False
+        pct = max(0, min(100, round(sum(levels) / len(levels))))
         ac = any(read(p / "online") == "1" for p in supplies.glob("*"))
-        return f"{'⚡ ' if ac else ''}{round(sum(levels)/len(levels))}%"
+        return f"{'⚡ ' if ac else ''}{pct}%", pct, ac
+
+    @staticmethod
+    def battery():
+        return Activities.battery_info()[0]
 
     @Slot(str)
     def focusAction(self, action):
@@ -274,6 +344,22 @@ class Activities(QObject):
         self.save()
         return True
 
+    @Slot(int, str, str, result=bool)
+    def updateTask(self, index, title, minutes):
+        if not 0 <= index < len(self.state["tasks"]):
+            return False
+        title = title.strip()[:160]
+        minutes = minutes.strip()
+        if not title or (minutes and (not minutes.isdecimal() or not 1 <= int(minutes) <= 10080)):
+            return False
+        task = self.state["tasks"][index]
+        task["title"] = title
+        if minutes:
+            task["due"] = int(time.time()) + int(minutes) * 60
+            task["notified"] = False
+        self.save()
+        return True
+
     @Slot(int, bool)
     def markTask(self, index, done):
         if 0 <= index < len(self.state["tasks"]):
@@ -289,7 +375,11 @@ class Activities(QObject):
     @Property("QVariantList", notify=notesChanged)
     def notes(self):
         return [
-            {**note, "title": note["text"].strip().split("\n", 1)[0] or "Catatan baru"}
+            {
+                **note,
+                "title": note["text"].strip().split("\n", 1)[0] or "Catatan baru",
+                "lines": len(note["text"].splitlines()) if note["text"].strip() else 0,
+            }
             for note in self.state["notes"]
         ]
 
@@ -324,6 +414,11 @@ class Activities(QObject):
             self.state.update(city=city, prayer_alerts=alerts)
             self.save()
 
+    @Slot(str)
+    def previewPrayer(self, name):
+        if name in {"Subuh", "Zuhur", "Asar", "Magrib", "Isya"}:
+            self.reminder.emit(f"Salat:{name}", f"Pratinjau Azan {name} Masjidil Haram, Mekkah.")
+
     @Slot(str, int)
     def setAlertVolume(self, kind, percent):
         if kind in ("focus", "prayer") and 0 <= percent <= 100:
@@ -348,6 +443,13 @@ class Activities(QObject):
     def setTheme(self, index):
         if 0 <= index < 4 and index != self.state["theme"]:
             self.state["theme"] = index
+            self.save()
+
+    @Slot(str, int)
+    def setDisplayModel(self, option, index):
+        limits = {"home_layout": 3, "eye_style": 4, "eye_size": 3, "media_fx": 3}
+        if option in limits and index in range(limits[option]) and self.state[option] != index:
+            self.state[option] = index
             self.save()
 
     @staticmethod
@@ -375,6 +477,12 @@ class Activities(QObject):
         path = QUrl(url).toLocalFile()
         if path in self.state["files"]:
             self.state["files"].remove(path)
+            self.save()
+
+    @Slot()
+    def clearFiles(self):
+        if self.state["files"]:
+            self.state["files"] = []
             self.save()
 
     @Slot(str)

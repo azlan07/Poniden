@@ -2,25 +2,161 @@ pragma Singleton
 import QtQuick
 
 QtObject {
+    // 4 NotchOS-harmonized presets from Workroom 11 (Klasik, Terang, Gelap, Brutal)
     readonly property var palettes: [
-        { name: "Klasik", paper: "#fff7e5", light: "#fffdf5", ink: "#151519", lime: "#c7fa67", lilac: "#d8cdff", muted: "#51485a", edge: "#d9cfbd", idleAccent: "#c7fa67" },
-        { name: "Terang", paper: "#eaf5ff", light: "#ffffff", ink: "#172b40", lime: "#ffd782", lilac: "#bad6ff", muted: "#40556c", edge: "#c5d7e7", idleAccent: "#bad6ff" },
-        { name: "Gelap", paper: "#20232d", light: "#2b303c", ink: "#faf5ff", lime: "#285842", lilac: "#503b75", muted: "#d3c9e0", edge: "#3b404f", idleAccent: "#9ef4ba" },
-        { name: "Brutal", paper: "#ffe852", light: "#fff6b6", ink: "#1c1222", lime: "#ff8ad5", lilac: "#7ff4e2", muted: "#533637", edge: "#dcbe48", idleAccent: "#ff8ad5" }
+        {
+            name: "Klasik",
+            light: false,
+            bg: "#050507",
+            card: "#141418",
+            cardElevated: "#1E1E24",
+            cardHover: "#2A2A2C",
+            text: "#FAFAFA",
+            muted: "#9CA3AF",
+            subtle: "#6B7280",
+            emerald: "#22C55E",
+            emeraldBright: "#4BE277",
+            emeraldTint: "#003915",
+            sky: "#3E90FF",
+            skySoft: "#AAC7FF",
+            amber: "#FF9F0A",
+            crimson: "#DC2626",
+            crimsonSoft: "#FFB4AB",
+            crimsonTint: "#3B1214",
+            accent: "#22C55E",
+            onAccent: "#050507",
+            shellBorder: "transparent",
+            borderScale: 1
+        },
+        {
+            name: "Terang",
+            light: true,
+            bg: "#FCF8FB",
+            card: "#F0EDF0",
+            cardElevated: "#E4E0E7",
+            cardHover: "#D9D4DE",
+            text: "#1C1B1D",
+            muted: "#52525B",
+            subtle: "#71717A",
+            emerald: "#006E2F",
+            emeraldBright: "#15803D",
+            emeraldTint: "#DCFCE7",
+            sky: "#005AB3",
+            skySoft: "#DBEAFE",
+            amber: "#D97706",
+            crimson: "#BA1A1A",
+            crimsonSoft: "#991B1B",
+            crimsonTint: "#FEE2E2",
+            accent: "#006E2F",
+            onAccent: "#FFFFFF",
+            shellBorder: "#D4D0DA",
+            borderScale: 1
+        },
+        {
+            name: "Gelap",
+            light: false,
+            bg: "#131315",
+            card: "#1C1B1D",
+            cardElevated: "#252429",
+            cardHover: "#302F36",
+            text: "#E5E1E4",
+            muted: "#A1A1AA",
+            subtle: "#71717A",
+            emerald: "#4BE277",
+            emeraldBright: "#86EFAC",
+            emeraldTint: "#052E16",
+            sky: "#60A5FA",
+            skySoft: "#BFDBFE",
+            amber: "#FBBF24",
+            crimson: "#EF4444",
+            crimsonSoft: "#FCA5A5",
+            crimsonTint: "#450A0A",
+            accent: "#4BE277",
+            onAccent: "#052E16",
+            shellBorder: "#2A2A2C",
+            borderScale: 1
+        },
+        {
+            name: "Brutal",
+            light: false,
+            bg: "#050507",
+            card: "#141418",
+            cardElevated: "#1F1D18",
+            cardHover: "#2D291E",
+            text: "#FAFAFA",
+            muted: "#B4A99A",
+            subtle: "#78716C",
+            emerald: "#22C55E",
+            emeraldBright: "#4BE277",
+            emeraldTint: "#003915",
+            sky: "#3E90FF",
+            skySoft: "#AAC7FF",
+            amber: "#FF9F0A",
+            crimson: "#DC2626",
+            crimsonSoft: "#FFB4AB",
+            crimsonTint: "#3B1214",
+            accent: "#FF9F0A",
+            onAccent: "#050507",
+            shellBorder: "#FF9F0A",
+            borderScale: 2
+        }
     ]
+
     property int index: 0
     readonly property var selected: palettes[index] || palettes[0]
-    readonly property color ink: selected.ink
-    readonly property color paper: selected.paper
-    readonly property color light: selected.light
-    readonly property color lime: selected.lime
-    readonly property color lilac: selected.lilac
+    readonly property bool isLight: selected.light
+
+    // Surfaces
+    readonly property color bg: selected.bg
+    readonly property color card: selected.card
+    readonly property color cardElevated: selected.cardElevated
+    readonly property color cardHover: selected.cardHover
+    readonly property color surfaceHigh: selected.cardHover
+
+    // Foregrounds
+    readonly property color text: selected.text
     readonly property color muted: selected.muted
-    readonly property color edge: selected.edge
-    readonly property color idleFill: "#151519"
-    readonly property color idleAccent: selected.idleAccent
-    readonly property color shadow: index === 2 ? "#101019" : ink
-    readonly property int buttonBorder: index === 3 ? 3 : 2
-    readonly property int buttonOffset: index === 3 ? 3 : 2
+    readonly property color subtle: selected.subtle
+
+    // Accents
+    readonly property color emerald: selected.emerald
+    readonly property color emeraldBright: selected.emeraldBright
+    readonly property color emeraldTint: selected.emeraldTint
+    readonly property color sky: selected.sky
+    readonly property color skySoft: selected.skySoft
+    readonly property color skyDeep: "#0B4CA8"
+    readonly property color skyMid: "#11244A"
+    readonly property color amber: selected.amber
+    readonly property color crimson: selected.crimson
+    readonly property color crimsonSoft: selected.crimsonSoft
+    readonly property color crimsonTint: selected.crimsonTint
+    readonly property color error: selected.crimson
+    readonly property color errorSoft: selected.crimsonSoft
+    readonly property color errorTint: selected.crimsonTint
+    readonly property color accent: selected.accent
+    readonly property color onAccent: selected.onAccent
+    readonly property color shellBorder: selected.shellBorder
+    readonly property int borderScale: selected.borderScale
+
+    // Ghost Outlines tuned for light & dark themes
+    readonly property color ghostBorder: isLight ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.06)
+    readonly property color ghostBorderStrong: isLight ? Qt.rgba(0, 0, 0, 0.16) : Qt.rgba(1, 1, 1, 0.14)
+
+    // Radii
+    readonly property int radiusSm: 6
+    readonly property int radiusDefault: 12
+    readonly property int radiusMd: 16
+    readonly property int radiusLg: 22
+    readonly property int radiusXl: 28
+
+    // Motion Timings (NotchOS Spec)
     property bool motionEnabled: true
+    readonly property int durationState: 120
+    readonly property int durationEnter: 280
+    readonly property int durationExit: 180
+
+    // Typography Families
+    property string fontDisplay: "sans-serif"
+    property string fontBody: "sans-serif"
+    property string fontMono: "monospace"
 }

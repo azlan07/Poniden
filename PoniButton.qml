@@ -4,57 +4,114 @@ import QtQuick.Controls.impl
 
 Button {
     id: button
-    implicitHeight: 31
-    implicitWidth: Math.max(34, contentItem.implicitWidth + 18)
-    leftPadding: 7
-    rightPadding: 10
-    bottomPadding: 5
+    // Variants: "subtle" (default NotchOS pill), "primary" (accent), "ghost" (transparent), "danger" (crimson)
+    property string variant: "subtle"
+    property bool circular: false
+    property int iconSize: 16
+    property color iconTint: "transparent"
+
+    implicitHeight: circular ? 30 : 32
+    implicitWidth: circular ? implicitHeight : Math.max(36, contentRow.implicitWidth + leftPadding + rightPadding)
+    leftPadding: circular ? 0 : 12
+    rightPadding: circular ? 0 : 12
+    topPadding: 0
+    bottomPadding: 0
+    hoverEnabled: true
+
+    font.family: PoniTheme.fontBody
     font.pixelSize: 12
-    font.weight: Font.DemiBold
+    font.weight: Font.Medium
+
+    readonly property bool isActive: button.checked || button.highlighted
+    readonly property color resolvedBg: {
+        if (!button.enabled)
+            return variant === "ghost" ? "transparent" : PoniTheme.bg
+        if (variant === "primary")
+            return button.down ? Qt.darker(PoniTheme.accent, 1.15)
+                : button.hovered ? Qt.lighter(PoniTheme.accent, 1.08) : PoniTheme.accent
+        if (variant === "danger")
+            return button.down ? Qt.darker(PoniTheme.crimson, 1.15)
+                : button.hovered ? PoniTheme.crimson : PoniTheme.crimsonTint
+        if (variant === "ghost")
+            return button.down ? PoniTheme.cardHover : (isActive || button.hovered) ? PoniTheme.cardElevated : "transparent"
+        if (isActive)
+            return button.down ? PoniTheme.cardHover : PoniTheme.cardHover
+        return button.down ? PoniTheme.cardHover : button.hovered ? PoniTheme.cardHover : PoniTheme.cardElevated
+    }
+    readonly property color resolvedFg: {
+        if (!button.enabled)
+            return PoniTheme.subtle
+        if (variant === "primary")
+            return PoniTheme.onAccent
+        if (variant === "danger")
+            return button.hovered || button.down ? "#FAFAFA" : PoniTheme.crimsonSoft
+        if (variant === "ghost" && !isActive && !button.hovered)
+            return PoniTheme.muted
+        return PoniTheme.text
+    }
+
+    HoverHandler { cursorShape: button.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
 
     contentItem: Item {
-        implicitWidth: button.icon.source.toString() ? 19 : caption.implicitWidth
-        implicitHeight: Math.max(19, caption.implicitHeight)
-        transform: Translate { x: face.x; y: face.y }
+        implicitWidth: contentRow.implicitWidth
+        implicitHeight: contentRow.implicitHeight
 
-        ColorImage {
+        Row {
+            id: contentRow
             anchors.centerIn: parent
-            source: button.icon.source
-            visible: source.toString() !== ""
-            color: button.enabled ? PoniTheme.ink : PoniTheme.muted
-            sourceSize: Qt.size(19, 19)
-        }
-        Text {
-            id: caption
-            anchors.fill: parent
-            visible: button.icon.source.toString() === ""
-            text: button.text
-            font: button.font
-            color: button.enabled ? PoniTheme.ink : PoniTheme.muted
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
+            spacing: (button.icon.source.toString() !== "" && button.text !== "") ? 6 : 0
+
+            ColorImage {
+                anchors.verticalCenter: parent.verticalCenter
+                source: button.icon.source
+                visible: source.toString() !== ""
+                color: button.iconTint.a > 0 ? button.iconTint : button.resolvedFg
+                sourceSize: Qt.size(button.iconSize, button.iconSize)
+                Behavior on color {
+                    enabled: PoniTheme.motionEnabled
+                    ColorAnimation { duration: PoniTheme.durationState }
+                }
+            }
+            Text {
+                id: caption
+                anchors.verticalCenter: parent.verticalCenter
+                visible: button.text !== ""
+                text: button.text
+                font: button.font
+                color: button.resolvedFg
+                elide: Text.ElideRight
+                Behavior on color {
+                    enabled: PoniTheme.motionEnabled
+                    ColorAnimation { duration: PoniTheme.durationState }
+                }
+            }
         }
     }
-    background: Item {
-        Rectangle {
-            x: PoniTheme.buttonOffset; y: PoniTheme.buttonOffset
-            width: parent.width - PoniTheme.buttonOffset
-            height: parent.height - PoniTheme.buttonOffset
-            color: PoniTheme.shadow
+
+    background: Rectangle {
+        radius: height / 2
+        color: button.resolvedBg
+        border.width: button.visualFocus ? 2
+            : (button.variant === "subtle" || button.variant === "danger" || !button.enabled ? PoniTheme.borderScale : 0)
+        border.color: button.visualFocus ? PoniTheme.emerald
+            : button.variant === "danger" ? PoniTheme.crimson
+            : (button.hovered || button.isActive) ? PoniTheme.ghostBorderStrong
+            : PoniTheme.ghostBorder
+        scale: !PoniTheme.motionEnabled || !button.enabled ? 1.0
+            : button.down ? 0.95
+            : button.hovered ? 1.02 : 1.0
+
+        Behavior on color {
+            enabled: PoniTheme.motionEnabled
+            ColorAnimation { duration: PoniTheme.durationState; easing.type: Easing.OutCubic }
         }
-        Rectangle {
-            id: face
-            x: button.down ? PoniTheme.buttonOffset : 0
-            y: button.down ? PoniTheme.buttonOffset : button.hovered && button.enabled ? -1 : 0
-            width: parent.width - PoniTheme.buttonOffset
-            height: parent.height - PoniTheme.buttonOffset
-            color: !button.enabled ? PoniTheme.edge : button.checked || button.highlighted
-                ? PoniTheme.lime : button.hovered ? PoniTheme.lilac : PoniTheme.light
-            border.width: button.visualFocus ? PoniTheme.buttonBorder + 1 : PoniTheme.buttonBorder
-            border.color: PoniTheme.ink
-            Behavior on x { enabled: PoniTheme.motionEnabled; NumberAnimation { duration: 90 } }
-            Behavior on y { enabled: PoniTheme.motionEnabled; NumberAnimation { duration: 90 } }
+        Behavior on border.color {
+            enabled: PoniTheme.motionEnabled
+            ColorAnimation { duration: PoniTheme.durationState; easing.type: Easing.OutCubic }
+        }
+        Behavior on scale {
+            enabled: PoniTheme.motionEnabled
+            NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
         }
     }
 }
