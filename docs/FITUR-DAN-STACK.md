@@ -13,7 +13,7 @@ Dokumen ini merangkum daftar fitur lengkap, tech stack, integrasi sistem, dan st
 - **Live Status Bar:** Menampilkan hitung mundur langsung dengan aksen amber saat Pomodoro aktif atau ada pengingat To-do dalam 1 jam ke depan.
 - **Drag-and-Drop Langsung ke Notch:** Seret file/folder dari file manager langsung ke notch untuk otomatis menyimpannya ke tab **Shelf**.
 - **Mode Alert Overlay (`LayerOverlay`):** Saat alarm Fokus atau waktu Salat tiba, notch naik ke `LayerOverlay` (tetap tampil di atas fullscreen) dengan aksen **crimson (`#DC2626`)**, memutar audio notifikasi/azan, dan menyediakan tombol **`Tutup`** (alert tidak mengambil fokus keyboard).
-- **Kalender:** Masehi ⇄ Hijriah, libur nasional dan cuti bersama 2026–2027 (SKB 3 Menteri), hari besar Islam, penjelasan; tanda libur pribadi (rentang) dan acara dengan pengingat (default 08:00).
+- **Kalender:** Masehi ⇄ Hijriah, libur nasional dan cuti bersama 2026–2027 (SKB 3 Menteri), hari besar Islam, penjelasan; tanda kegiatan (rentang) dan acara satu hari dengan jam pengingat (default 08:00).
 - **Mode Bubble (assistive touch):** bulatan mata 44px bergaris tipis yang bisa digeser; posisi tersimpan; klik membuka panel sebagai popup. On/off lewat tombol header, menu tray, Setelan, atau `Meta+Alt+B` (`poni.sh --toggle-bubble`).
 - **Saat aplikasi penuh:** pilih *Tetap tampil*, *Sembunyi*, atau *Jadi bubble*.
 - **Sumber azan:** file sendiri terpisah untuk Subuh dan waktu lainnya; bila hilang atau gagal diputar, azan bawaan dipakai.

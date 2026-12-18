@@ -14,7 +14,7 @@ RowLayout {
     // Composer for the user's own marks; empty start means closed.
     property string draftStart: ""
     property string draftEnd: ""
-    property int draftKind: 0 // 0 = libur, 1 = acara
+    property int draftKind: 0 // 0 = kegiatan (date range), 1 = acara (one day, reminder)
     readonly property bool composing: draftStart !== ""
     readonly property var marks: service.marks
 
@@ -28,11 +28,37 @@ RowLayout {
     }
 
     function markLabel(mark) {
-        const range = mark.start === mark.end ? shortDate(mark.start) : shortDate(mark.start) + " – " + shortDate(mark.end)
+        // The year is written once when both ends share it.
+        const first = mark.start.slice(0, 4) === mark.end.slice(0, 4) ? shortDate(mark.start).replace(/ \d{4}$/, "") : shortDate(mark.start)
+        const range = mark.start === mark.end ? shortDate(mark.start) : first + " – " + shortDate(mark.end)
         const days = Math.round((new Date(mark.start) - new Date(Days.iso(todayG))) / 86400000)
         const when = Days.iso(todayG) > mark.end ? "lewat"
             : days > 0 ? days + " hari lagi" : "hari ini"
-        return range + (mark.time ? " · " + mark.time : "") + " · " + (mark.kind === "libur" ? "Libur saya" : "Acara") + " · " + when
+        return range + (mark.time ? " · " + mark.time : "") + " · " + kindName(mark.kind) + " · " + when
+    }
+
+    function kindName(kind) {
+        return kind === "kegiatan" ? "Kegiatan" : kind === "acara" ? "Acara" : kind
+    }
+
+    function addDays(iso, days) {
+        const p = iso.split("-")
+        return Days.iso(Hijri.jdnToGregorian(Hijri.gregorianToJdn(+p[0], +p[1], +p[2]) + days))
+    }
+
+    // Stepper on the composer's "Dari" (start) or "Sampai" date; the range never turns inside out.
+    function stepDraft(start, days) {
+        if (start) {
+            draftStart = addDays(draftStart, days)
+            if (draftKind === 1 || draftEnd < draftStart) draftEnd = draftStart
+        } else {
+            const next = addDays(draftEnd, days)
+            if (next >= draftStart) draftEnd = next
+        }
+        const p = (start ? draftStart : draftEnd).split("-")
+        selected = start ? draftStart : draftEnd
+        viewYear = +p[0]
+        viewMonth = +p[1] - 1
     }
 
     function openComposer() {
@@ -40,7 +66,7 @@ RowLayout {
         draftEnd = selected
         draftKind = 0
         markTitle.text = ""
-        markTime.text = ""
+        markTime.text = "08:00"
         tab = 0
         Qt.callLater(() => markTitle.forceActiveFocus())
     }
@@ -49,12 +75,12 @@ RowLayout {
         selected = iso
         tab = 0
         if (!composing) return
-        if (iso >= draftStart) draftEnd = iso
+        if (draftKind === 0 && iso >= draftStart) draftEnd = iso
         else { draftStart = iso; draftEnd = iso }
     }
 
     function saveMark() {
-        if (service.addMark(draftStart, draftEnd, markTitle.text, draftKind === 0 ? "libur" : "acara", markTime.text))
+        if (service.addMark(draftStart, draftEnd, markTitle.text, draftKind === 0 ? "kegiatan" : "acara", markTime.text))
             draftStart = ""
     }
 
@@ -92,7 +118,7 @@ RowLayout {
                 cuti: !!holiday && holiday.cuti,
                 islamic: Days.eventsOn(h).length > 0,
                 events: Days.dayEvents(g),
-                myHoliday: marksOn(key).some(m => m.kind === "libur"),
+                myActivity: marksOn(key).some(m => m.kind === "kegiatan"),
                 myEvent: marksOn(key).some(m => m.kind === "acara")
             })
         }
@@ -124,7 +150,7 @@ RowLayout {
     function kindColor(kind) {
         return kind === "Libur nasional" ? PoniTheme.crimsonSoft
             : kind === "Cuti bersama" ? PoniTheme.amber
-            : kind === "libur" || kind === "acara" ? PoniTheme.sky : PoniTheme.emerald
+            : kind === "kegiatan" || kind === "acara" ? PoniTheme.sky : PoniTheme.emerald
     }
 
     function shiftMonth(delta) {
@@ -234,7 +260,7 @@ RowLayout {
                         : !modelData.inMonth ? PoniTheme.subtle
                         : modelData.holiday || modelData.sunday ? PoniTheme.crimsonSoft
                         : modelData.cuti ? PoniTheme.amber
-                        : modelData.myHoliday ? PoniTheme.sky : PoniTheme.text
+                        : modelData.myActivity ? PoniTheme.sky : PoniTheme.text
                     readonly property bool inDraft: page.composing && modelData.iso >= page.draftStart && modelData.iso <= page.draftEnd
                     Layout.fillWidth: true
                     Layout.fillHeight: true
@@ -242,8 +268,8 @@ RowLayout {
                     color: isToday ? PoniTheme.accent
                         : !modelData.inMonth ? "transparent"
                         : inDraft ? Qt.alpha(PoniTheme.sky, 0.4)
+                        : modelData.myActivity ? Qt.alpha(PoniTheme.sky, 0.28)
                         : modelData.holiday ? PoniTheme.crimsonTint
-                        : modelData.myHoliday ? Qt.alpha(PoniTheme.sky, 0.22)
                         : tap.hovered ? PoniTheme.cardElevated : PoniTheme.card
                     border.width: isSelected ? 2 : 0
                     border.color: isToday ? PoniTheme.text : PoniTheme.emerald
@@ -323,10 +349,10 @@ RowLayout {
                 width: parent.width - 92
                 Text {
                     width: parent.width
-                    text: Hijri.formatGregShort(page.selectedDate) + "  ⇄  " + Hijri.formatHijri(page.selectedHijri)
+                    text: Hijri.formatGregShort(page.selectedDate) + " ⇄ " + Hijri.formatHijri(page.selectedHijri)
                     color: PoniTheme.text
                     font.family: PoniTheme.fontBody
-                    font.pixelSize: 12
+                    font.pixelSize: 11
                     font.weight: Font.Bold
                     elide: Text.ElideRight
                 }
@@ -338,11 +364,13 @@ RowLayout {
                     font.pixelSize: 10
                 }
                 Repeater {
-                    model: Days.dayEvents(page.selectedDate)
+                    model: page.marksOn(page.selected)
+                        .map(m => ({ kind: m.kind, name: m.title + (m.time ? " · " + m.time : "") }))
+                        .concat(Days.dayEvents(page.selectedDate))
                     delegate: Text {
                         required property var modelData
                         width: selectedColumn.width
-                        text: modelData.kind + ": " + modelData.name
+                        text: page.kindName(modelData.kind) + ": " + modelData.name
                         color: page.kindColor(modelData.kind)
                         font.family: PoniTheme.fontBody
                         font.pixelSize: 10
@@ -369,27 +397,54 @@ RowLayout {
             visible: page.tab === 0 && page.composing
             spacing: 6
 
-            Text {
-                Layout.fillWidth: true
-                text: "Tandai " + (page.composing
-                    ? page.shortDate(page.draftStart) + (page.draftEnd > page.draftStart ? " – " + page.shortDate(page.draftEnd) : "")
-                    : "")
-                color: PoniTheme.text
-                font.family: PoniTheme.fontDisplay
-                font.pixelSize: 13
-                font.weight: Font.Bold
-            }
-            Text {
-                Layout.fillWidth: true
-                text: "Untuk rentang, klik tanggal akhir di kalender."
-                color: PoniTheme.muted
-                font.family: PoniTheme.fontBody
-                font.pixelSize: 10
-            }
             PoniSegmented {
-                options: ["Libur saya", "Acara + pengingat"]
+                options: ["Kegiatan", "Acara + pengingat"]
                 current: page.draftKind
-                onPicked: index => page.draftKind = index
+                onPicked: index => {
+                    page.draftKind = index
+                    if (index === 1) page.draftEnd = page.draftStart
+                }
+            }
+            RowLayout {
+                spacing: 2
+                Repeater {
+                    model: page.draftKind === 0 ? ["Dari", "Sampai"] : ["Tanggal"]
+                    delegate: RowLayout {
+                        id: dateField
+                        required property string modelData
+                        required property int index
+                        readonly property string value: index === 0 ? page.draftStart : page.draftEnd
+                        spacing: 2
+                        Text {
+                            Layout.leftMargin: dateField.index ? 8 : 0
+                            text: dateField.modelData
+                            color: PoniTheme.muted
+                            font.family: PoniTheme.fontBody
+                            font.pixelSize: 11
+                        }
+                        PoniButton {
+                            circular: true; implicitHeight: 24
+                            text: "‹"; Accessible.name: dateField.modelData + " mundur satu hari"
+                            autoRepeat: true
+                            onClicked: page.stepDraft(dateField.index === 0, -1)
+                        }
+                        Text {
+                            Layout.preferredWidth: 46
+                            horizontalAlignment: Text.AlignHCenter
+                            text: dateField.value ? page.shortDate(dateField.value).replace(/ \d{4}$/, "") : ""
+                            color: PoniTheme.text
+                            font.family: PoniTheme.fontBody
+                            font.pixelSize: 12
+                            font.weight: Font.Bold
+                        }
+                        PoniButton {
+                            circular: true; implicitHeight: 24
+                            text: "›"; Accessible.name: dateField.modelData + " maju satu hari"
+                            autoRepeat: true
+                            onClicked: page.stepDraft(dateField.index === 0, 1)
+                        }
+                    }
+                }
             }
             TextField {
                 id: markTitle
@@ -397,8 +452,8 @@ RowLayout {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 30
                 leftPadding: 10
-                placeholderText: page.draftKind === 0 ? "Nama libur, mis. Cuti kampung" : "Nama acara, mis. Rapat"
-                Accessible.name: "Nama tanda"
+                placeholderText: page.draftKind === 0 ? "Isi kegiatan, mis. KKN di desa" : "Nama acara, mis. Rapat"
+                Accessible.name: page.draftKind === 0 ? "Isi kegiatan" : "Nama acara"
                 maximumLength: 80
                 selectByMouse: true
                 color: PoniTheme.text
@@ -413,30 +468,40 @@ RowLayout {
                 }
                 onAccepted: page.saveMark()
             }
-            TextField {
-                id: markTime
-                objectName: "markTime"
+            RowLayout {
                 visible: page.draftKind === 1
-                Layout.fillWidth: true
-                Layout.preferredHeight: 30
-                leftPadding: 10
-                placeholderText: "Jam pengingat HH:MM (kosong = 08:00)"
-                Accessible.name: "Jam pengingat"
-                maximumLength: 5
-                validator: RegularExpressionValidator {
-                    regularExpression: /^([01]?[0-9]|2[0-3])?(:[0-5]?[0-9]?)?$/
+                spacing: 8
+                Text {
+                    text: "Ingatkan jam"
+                    color: PoniTheme.muted
+                    font.family: PoniTheme.fontBody
+                    font.pixelSize: 11
                 }
-                color: PoniTheme.text
-                placeholderTextColor: PoniTheme.muted
-                font.family: PoniTheme.fontMono
-                font.pixelSize: 12
-                background: Rectangle {
-                    radius: PoniTheme.radiusDefault
-                    color: PoniTheme.cardElevated
-                    border.width: markTime.activeFocus ? 2 : 1
-                    border.color: markTime.activeFocus ? PoniTheme.emerald : PoniTheme.ghostBorder
+                TextField {
+                    id: markTime
+                    objectName: "markTime"
+                    Layout.preferredWidth: 76
+                    horizontalAlignment: TextInput.AlignHCenter
+                    Layout.preferredHeight: 30
+                    onActiveFocusChanged: { if (activeFocus) selectAll() }
+                    placeholderText: "HH:MM"
+                    Accessible.name: "Jam pengingat"
+                    maximumLength: 5
+                    validator: RegularExpressionValidator {
+                        regularExpression: /^([01]?[0-9]|2[0-3])?(:[0-5]?[0-9]?)?$/
+                    }
+                    color: PoniTheme.text
+                    placeholderTextColor: PoniTheme.muted
+                    font.family: PoniTheme.fontMono
+                    font.pixelSize: 12
+                    background: Rectangle {
+                        radius: PoniTheme.radiusDefault
+                        color: PoniTheme.cardElevated
+                        border.width: markTime.activeFocus ? 2 : 1
+                        border.color: markTime.activeFocus ? PoniTheme.emerald : PoniTheme.ghostBorder
+                    }
+                    onAccepted: page.saveMark()
                 }
-                onAccepted: page.saveMark()
             }
             Item { Layout.fillHeight: true }
             RowLayout {

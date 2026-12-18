@@ -126,14 +126,20 @@ class MarkTest(unittest.TestCase):
         self.alerts = []
         self.service.reminder.connect(lambda title, message: self.alerts.append((title, message)))
 
-    def test_range_is_saved_and_holidays_never_remind(self):
+    def test_activity_range_is_saved_and_never_reminds(self):
         today = date.today().isoformat()
-        self.assertTrue(self.service.addMark(today, today, " Cuti ", "libur", "00:00"))
+        self.assertTrue(self.service.addMark(today, today, " Cuti ", "kegiatan", "00:00"))
         self.assertEqual((self.service.marks[0]["title"], self.service.marks[0]["time"]), ("Cuti", ""))
         self.assertEqual(activities.Activities().marks, self.service.marks)
         self.assertEqual(self.alerts, [])
         self.service.removeMark(self.service.marks[0]["id"])
         self.assertEqual(self.service.marks, [])
+
+    def test_event_is_one_day_and_old_kind_is_migrated(self):
+        self.assertTrue(self.service.addMark("2999-01-01", "2999-01-09", "a", "acara", "09:30"))
+        self.assertEqual(self.service.marks[0]["end"], "2999-01-01")
+        old = {**self.service.marks[0], "kind": "libur", "time": ""}
+        self.assertEqual(load({"marks": [old]}).marks[0]["kind"], "kegiatan")
 
     def test_event_reminds_once(self):
         today = date.today().isoformat()
@@ -144,8 +150,8 @@ class MarkTest(unittest.TestCase):
     def test_past_and_future_events_stay_quiet_and_bad_input_is_rejected(self):
         self.assertTrue(self.service.addMark("2000-01-01", "2000-01-02", "lama", "acara", ""))
         self.assertTrue(self.service.addMark("2999-01-01", "2999-01-01", "nanti", "acara", ""))
-        for bad in (("2026-01-02", "2026-01-01", "x", "libur", ""), ("x", "x", "x", "libur", ""),
-                    ("2026-01-01", "2026-01-01", " ", "libur", ""), ("2026-01-01", "2026-01-01", "x", "acara", "25:00")):
+        for bad in (("2026-01-02", "2026-01-01", "x", "kegiatan", ""), ("x", "x", "x", "kegiatan", ""),
+                    ("2026-01-01", "2026-01-01", " ", "kegiatan", ""), ("2026-01-01", "2026-01-01", "x", "acara", "25:00")):
             self.assertFalse(self.service.addMark(*bad), bad)
         self.assertEqual(self.alerts, [])
 

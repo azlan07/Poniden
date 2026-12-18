@@ -50,7 +50,7 @@ def prayer_times(day, city):
 
 
 STALE_SECONDS = 300
-MARK_KINDS = ("libur", "acara")
+MARK_KINDS = ("kegiatan", "acara")  # date range, or one day with a reminder
 REMIND_AT = "08:00"  # for events without their own time
 
 
@@ -95,6 +95,9 @@ def sanitize(saved, defaults):
         if not valid:
             del clean[key]
             damaged = True
+    for mark in clean.get("marks", []):
+        if isinstance(mark, dict) and mark.get("kind") == "libur":  # first name of "kegiatan"
+            mark["kind"] = "kegiatan"
     if "tasks" in clean:
         tasks = []
         for task in clean["tasks"]:
@@ -194,7 +197,9 @@ class Activities(QObject):
 
     @Slot(str, str, str, str, str, result=bool)
     def addMark(self, start, end, title, kind, clock):
-        """start/end are yyyy-mm-dd, clock is HH:MM or empty; holidays never remind."""
+        """start/end are yyyy-mm-dd; an acara is one day with an HH:MM reminder."""
+        if kind == "acara":
+            end = start
         clock = clock.strip() if kind == "acara" else ""
         if len(clock) == 4 and clock[1] == ":":
             clock = "0" + clock
