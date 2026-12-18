@@ -332,14 +332,13 @@ StackLayout {
                     Layout.preferredHeight: 48
                     Layout.preferredWidth: heroTaskRow.implicitWidth + 16
                     radius: PoniTheme.radiusDefault
-                    color: heroTaskArea.containsMouse ? PoniTheme.cardElevated : "transparent"
+                    color: heroTaskArea.hovered ? PoniTheme.cardElevated : "transparent"
                     Behavior on color { enabled: PoniTheme.motionEnabled; ColorAnimation { duration: PoniTheme.durationState } }
 
-                    MouseArea {
+                    PoniTap {
                         id: heroTaskArea
+                        Accessible.name: "Buka daftar tugas"
                         anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: home.openTodo()
                     }
 
@@ -518,20 +517,19 @@ StackLayout {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 46
                     radius: PoniTheme.radiusDefault
-                    color: taskSummaryArea.containsMouse ? PoniTheme.cardElevated : Qt.rgba(PoniTheme.isLight ? 0 : 1, PoniTheme.isLight ? 0 : 1, PoniTheme.isLight ? 0 : 1, 0.03)
+                    color: taskSummaryArea.hovered ? PoniTheme.cardElevated : Qt.rgba(PoniTheme.isLight ? 0 : 1, PoniTheme.isLight ? 0 : 1, PoniTheme.isLight ? 0 : 1, 0.03)
                     border.width: 1
-                    border.color: taskSummaryArea.containsMouse ? PoniTheme.ghostBorderStrong : PoniTheme.ghostBorder
+                    border.color: taskSummaryArea.hovered ? PoniTheme.ghostBorderStrong : PoniTheme.ghostBorder
                     scale: PoniTheme.motionEnabled && taskSummaryArea.pressed ? 0.985 : 1.0
 
                     Behavior on color { enabled: PoniTheme.motionEnabled; ColorAnimation { duration: PoniTheme.durationState } }
                     Behavior on border.color { enabled: PoniTheme.motionEnabled; ColorAnimation { duration: PoniTheme.durationState } }
                     Behavior on scale { enabled: PoniTheme.motionEnabled; NumberAnimation { duration: 90 } }
 
-                    MouseArea {
+                    PoniTap {
                         id: taskSummaryArea
+                        Accessible.name: "Buka daftar tugas"
                         anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: home.openTodo()
                     }
 

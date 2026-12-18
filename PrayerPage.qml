@@ -170,25 +170,24 @@ ColumnLayout {
                     Layout.fillHeight: true
                     radius: PoniTheme.radiusDefault
                     color: isNext ? PoniTheme.emeraldTint
-                        : cardArea.containsMouse ? PoniTheme.cardElevated : PoniTheme.card
+                        : cardArea.hovered ? PoniTheme.cardElevated : PoniTheme.card
                     border.width: 1
                     border.color: isNext ? PoniTheme.emerald
-                        : cardArea.containsMouse ? PoniTheme.ghostBorderStrong : PoniTheme.ghostBorder
+                        : cardArea.hovered ? PoniTheme.ghostBorderStrong : PoniTheme.ghostBorder
                     scale: PoniTheme.motionEnabled && cardArea.pressed ? 0.96 : 1.0
 
                     Behavior on color { enabled: PoniTheme.motionEnabled; ColorAnimation { duration: PoniTheme.durationState } }
                     Behavior on border.color { enabled: PoniTheme.motionEnabled; ColorAnimation { duration: PoniTheme.durationState } }
                     Behavior on scale { enabled: PoniTheme.motionEnabled; NumberAnimation { duration: 90 } }
 
-                    MouseArea {
+                    PoniTap {
                         id: cardArea
+                        Accessible.name: "Pratinjau azan " + card.modelData.name
                         anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: page.service.previewPrayer(card.modelData.name)
                     }
 
-                    ToolTip.visible: cardArea.containsMouse
+                    ToolTip.visible: cardArea.hovered
                     ToolTip.text: "Klik untuk pratinjau Azan " + card.modelData.name + " Mekkah"
 
                     Column {
@@ -216,7 +215,7 @@ ColumnLayout {
                             text: "▶"
                             color: card.isNext ? PoniTheme.emerald : PoniTheme.muted
                             font.pixelSize: 9
-                            opacity: cardArea.containsMouse ? 1 : 0.35
+                            opacity: cardArea.hovered ? 1 : 0.35
                             Behavior on opacity { enabled: PoniTheme.motionEnabled; NumberAnimation { duration: PoniTheme.durationState } }
                         }
                     }

@@ -42,11 +42,16 @@ ColumnLayout {
         }
 
         PoniButton {
-            text: "Bersihkan"
-            variant: "ghost"
+            property bool armed: false
+            text: armed ? "Yakin kosongkan?" : "Bersihkan"
+            variant: armed ? "danger" : "ghost"
             implicitHeight: 28
             enabled: page.files.length > 0
-            onClicked: page.service.clearFiles()
+            onClicked: {
+                if (armed) page.service.clearFiles()
+                armed = !armed
+            }
+            Timer { running: parent.armed; interval: 3000; onTriggered: parent.armed = false }
         }
     }
 
@@ -131,12 +136,12 @@ ColumnLayout {
 
                 HoverHandler { id: cardOver }
 
-                MouseArea {
+                PoniTap {
                     id: cardArea
+                    Accessible.name: "Buka " + cell.modelData.name
+                    radius: card.radius
                     anchors.fill: parent
-                    hoverEnabled: true
                     enabled: cell.modelData.exists
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: page.service.openFile(cell.modelData.url)
                 }
 
@@ -209,6 +214,7 @@ ColumnLayout {
 
                         Text {
                             Layout.fillWidth: true
+                            textFormat: Text.PlainText
                             text: cell.modelData.exists
                                 ? ((cell.modelData.parentDir || "") + (cell.modelData.sizeLabel ? " · " + cell.modelData.sizeLabel : ""))
                                 : "File dipindah/dihapus"

@@ -33,7 +33,7 @@ RowLayout {
     readonly property var selectedHijri: Hijri.gregorianToHijri(selectedGYear, selectedGMonth, selectedGDay)
     readonly property string comparisonText: Hijri.formatGregShort({
         year: selectedGYear, month: selectedGMonth, day: selectedGDay
-    }) + "  ⇄  " + Hijri.formatHijri(selectedHijri)
+    }) + "  ⇄  " + (Hijri.monthSource(selectedHijri.year, selectedHijri.month) ? "" : "±") + Hijri.formatHijri(selectedHijri)
 
     readonly property int totalCount: tasks ? tasks.length : 0
     readonly property int completedCount: tasks ? tasks.reduce((c, t) => c + (t.done ? 1 : 0), 0) : 0
@@ -320,7 +320,7 @@ RowLayout {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 32
                 leftPadding: 12; rightPadding: 12
-                placeholderText: page.editIndex >= 0 ? "Ubah pengingat (menit, ops.)" : "Pengingat (menit, ops. 1–10080)"
+                placeholderText: page.editIndex >= 0 ? "Pengingat baru (menit, 0 = hapus)" : "Pengingat (menit, ops. 1–10080)"
                 Accessible.name: "Pengingat dalam menit, opsional"
                 maximumLength: 5
                 inputMethodHints: Qt.ImhDigitsOnly
@@ -358,7 +358,7 @@ RowLayout {
                     implicitHeight: 30
                     enabled: taskTitleInput.text.trim().length > 0
                         && (!taskDueInput.text || (taskDueInput.acceptableInput
-                            && Number(taskDueInput.text) >= 1 && Number(taskDueInput.text) <= 10080))
+                            && Number(taskDueInput.text) >= (page.editIndex >= 0 ? 0 : 1) && Number(taskDueInput.text) <= 10080))
                     onClicked: page.submitComposer()
                 }
             }
@@ -412,11 +412,10 @@ RowLayout {
                 // Stays true over child buttons, unlike MouseArea.containsMouse.
                 HoverHandler { id: rowOver }
 
-                MouseArea {
+                PoniTap {
                     id: rowHover
+                    Accessible.name: row.modelData.title + (row.modelData.done ? ", selesai" : "")
                     anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         if (page.manageMode)
                             page.openEditComposer(row.modelData)
@@ -486,16 +485,22 @@ RowLayout {
 
                     PoniButton {
                         objectName: "deleteTask"
-                        visible: page.manageMode || rowOver.hovered
-                        variant: page.manageMode ? "danger" : "ghost"
-                        circular: true
+                        property bool armed: false
+                        visible: armed || page.manageMode || rowOver.hovered || rowHover.visualFocus || activeFocus
+                        variant: armed || page.manageMode ? "danger" : "ghost"
+                        circular: !armed
+                        text: armed ? "Hapus?" : ""
                         implicitHeight: 24
                         iconSize: 12
-                        icon.source: "icons/x.svg"
-                        Accessible.name: "Hapus " + row.modelData.title
+                        icon.source: armed ? "" : "icons/x.svg"
+                        Accessible.name: (armed ? "Konfirmasi hapus " : "Hapus ") + row.modelData.title
                         ToolTip.visible: hovered
                         ToolTip.text: "Hapus tugas"
-                        onClicked: page.service.removeTask(row.modelData.index)
+                        onClicked: {
+                            if (armed) page.service.removeTask(row.modelData.index)
+                            else armed = true
+                        }
+                        Timer { running: parent.armed; interval: 3000; onTriggered: parent.armed = false }
                     }
                 }
             }
@@ -544,7 +549,7 @@ RowLayout {
                 PoniButton {
                     variant: "ghost"
                     circular: true
-                    implicitHeight: 20
+                    implicitHeight: 24
                     text: "‹"
                     font.pixelSize: 13
                     Accessible.name: "Bulan sebelumnya"
@@ -553,7 +558,7 @@ RowLayout {
                 PoniButton {
                     variant: "ghost"
                     circular: true
-                    implicitHeight: 20
+                    implicitHeight: 24
                     text: "›"
                     font.pixelSize: 13
                     Accessible.name: "Bulan berikutnya"
@@ -561,49 +566,11 @@ RowLayout {
                 }
             }
 
-            // Segmented Pill: M⇄H | H | M
-            Rectangle {
-                Layout.preferredWidth: modeRow.implicitWidth + 6
-                Layout.preferredHeight: 22
-                radius: 11
-                color: PoniTheme.card
-                border.width: 1
-                border.color: PoniTheme.ghostBorder
-
-                Row {
-                    id: modeRow
-                    anchors.centerIn: parent
-                    spacing: 1
-
-                    Repeater {
-                        model: ["M⇄H", "H", "M"]
-                        delegate: Button {
-                            id: modeBtn
-                            required property string modelData
-                            required property int index
-                            readonly property bool active: page.calMode === index
-                            implicitHeight: 16
-                            implicitWidth: modeTxt.implicitWidth + 10
-                            hoverEnabled: true
-                            onClicked: page.calMode = index
-                            HoverHandler { cursorShape: Qt.PointingHandCursor }
-                            background: Rectangle {
-                                radius: 8
-                                color: modeBtn.active ? PoniTheme.cardElevated : "transparent"
-                            }
-                            contentItem: Text {
-                                id: modeTxt
-                                text: modeBtn.modelData
-                                color: modeBtn.active ? PoniTheme.emerald : PoniTheme.muted
-                                font.family: PoniTheme.fontBody
-                                font.pixelSize: 10
-                                font.weight: modeBtn.active ? Font.Bold : Font.Medium
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                            }
-                        }
-                    }
-                }
+            PoniSegmented {
+                implicitHeight: 24
+                options: ["M⇄H", "H", "M"]
+                current: page.calMode
+                onPicked: index => page.calMode = index
             }
         }
 
@@ -646,17 +613,17 @@ RowLayout {
                     radius: 8
                     color: modelData.isToday ? PoniTheme.emerald
                         : modelData.isSelected ? PoniTheme.cardElevated
-                        : cellHover.containsMouse ? PoniTheme.card : "transparent"
+                        : cellHover.hovered ? PoniTheme.card : "transparent"
                     border.width: modelData.isSelected && !modelData.isToday ? 1 : 0
                     border.color: PoniTheme.emerald
 
                     Behavior on color { enabled: PoniTheme.motionEnabled; ColorAnimation { duration: 100 } }
 
-                    MouseArea {
+                    PoniTap {
                         id: cellHover
+                        Accessible.name: dayCell.modelData.gDay + "/" + dayCell.modelData.gMonth + "/" + dayCell.modelData.gYear
+                        radius: dayCell.radius
                         anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             page.selectedGYear = dayCell.modelData.gYear
                             page.selectedGMonth = dayCell.modelData.gMonth
@@ -687,7 +654,7 @@ RowLayout {
                                 : dayCell.modelData.inMonth ? PoniTheme.emerald : PoniTheme.subtle
                             opacity: dayCell.modelData.isToday ? 0.85 : 0.9
                             font.family: PoniTheme.fontMono
-                            font.pixelSize: 8
+                            font.pixelSize: 10
                             font.weight: Font.Medium
                         }
                     }

@@ -62,7 +62,8 @@ Window {
     // KWin stacks fullscreen windows above LayerTop.
     LayerShell.Window.layer: alerting || fullscreenDetected ? LayerShell.Window.LayerOverlay : LayerShell.Window.LayerTop
     LayerShell.Window.exclusionZone: -1
-    LayerShell.Window.keyboardInteractivity: expanded || alerting
+    // Alerts must not take the keyboard from the app being typed in.
+    LayerShell.Window.keyboardInteractivity: expanded
         ? LayerShell.Window.KeyboardInteractivityOnDemand
         : LayerShell.Window.KeyboardInteractivityNone
 
@@ -103,7 +104,8 @@ Window {
         { label: "TodoList", shortLabel: "To-do", icon: "list-todo", width: 740 },
         { label: "Salat", shortLabel: "Salat", icon: "moon", width: 720 },
         { label: "Catatan", shortLabel: "Catatan", icon: "notebook-pen", width: 700 },
-        { label: "Sistem", shortLabel: "Sistem", icon: "laptop-minimal", width: 740 }
+        { label: "Sistem", shortLabel: "Sistem", icon: "laptop-minimal", width: 740 },
+        { label: "Kalender", shortLabel: "Kalender", icon: "calendar", width: 720 }
     ]
     readonly property int settingsIndex: pages.length
     readonly property int expandedWidth: page < pages.length ? pages[page].width : 720
@@ -135,13 +137,14 @@ Window {
     readonly property color resolvedOutlineColor: {
         if (alerting) return PoniTheme.crimson
         if (dropping) return PoniTheme.emerald
+        if (floating && !expanded) return dragging || bubbleArea.containsMouse ? PoniTheme.emerald : Qt.alpha(PoniTheme.muted, 0.7)
         if (floating) return Qt.alpha(PoniTheme.muted, 0.7)
         return PoniTheme.shellBorder
     }
     readonly property real resolvedOutlineWidth: {
         if (dropping) return 2
         if (alerting) return 1.5
-        if (floating) return 1
+        if (floating) return !expanded && (dragging || bubbleArea.containsMouse) ? 2.5 : 1.5
         return PoniTheme.shellBorder === Qt.rgba(0, 0, 0, 0) ? 0 : PoniTheme.borderScale
     }
 
@@ -196,7 +199,25 @@ Window {
         fullscreenDetected = false
     }
 
-    onExpandedChanged: { if (!expanded) Qt.callLater(updateFullscreen) }
+    // KWin does not hand the keyboard back when the panel closes; give it to the window used before.
+    property var previousWindow: null
+    onExpandedChanged: {
+        if (expanded) {
+            previousWindow = tasks.activeTask.valid ? tasks.makePersistentModelIndex(tasks.activeTask.row) : null
+        } else {
+            refocus.restart()
+            Qt.callLater(updateFullscreen)
+        }
+    }
+    Timer {
+        id: refocus
+        interval: 80
+        onTriggered: {
+            // Leave it alone if the user already clicked into another window.
+            if (!island.expanded && island.previousWindow && island.previousWindow.valid && !tasks.activeTask.valid)
+                tasks.requestActivate(island.previousWindow)
+        }
+    }
 
     onCompactChanged: { if (compact) service.refreshBattery() }
     onActiveChanged: {
@@ -206,11 +227,8 @@ Window {
 
     Shortcut {
         sequence: "Escape"
-        enabled: island.expanded || island.alerting
-        onActivated: {
-            if (island.alerting) island.dismissAlert()
-            else island.pinned = false
-        }
+        enabled: island.expanded
+        onActivated: island.pinned = false
     }
 
     Media.Mpris2Model { id: media }
@@ -621,7 +639,10 @@ Window {
                 showEyes: true
                 styleIndex: island.activity.eyeStyle
                 sizeIndex: island.activity.eyeSize ?? 1
+                // Grows on hover, squeezes on press; only the eyes move so no ghost pixels are left.
                 scale: Math.min(1.25, 40 / Math.max(1, width))
+                    * (bubbleArea.pressed && !island.dragging ? 0.82 : bubbleArea.containsMouse ? 1.12 : 1)
+                Behavior on scale { enabled: island.animate; NumberAnimation { duration: 110; easing.type: Easing.OutBack } }
             }
             Rectangle {
                 visible: island.liveStatus !== ""
@@ -632,7 +653,9 @@ Window {
                 color: PoniTheme.amber
             }
             MouseArea {
+                id: bubbleArea
                 anchors.fill: parent
+                hoverEnabled: true
                 cursorShape: pressed ? Qt.ClosedHandCursor : Qt.PointingHandCursor
                 Accessible.role: Accessible.Button
                 Accessible.name: "Buka panel " + island.brand
@@ -646,6 +669,8 @@ Window {
                 }
                 onPressed: mouse => { grab = Qt.point(mouse.x, mouse.y); dragged = false }
                 onPositionChanged: mouse => {
+                    if (!pressed)
+                        return
                     if (!dragged) {
                         if (Math.abs(mouse.x - grab.x) + Math.abs(mouse.y - grab.y) < Qt.styleHints.startDragDistance)
                             return
@@ -665,7 +690,7 @@ Window {
             }
         }
 
-        // STATE 4: ALERT OVERLAY (Workroom 02 — Crimson LayerOverlay + Tutup (Esc))
+        // STATE 4: ALERT OVERLAY (Workroom 02 — Crimson LayerOverlay)
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: 20
@@ -712,7 +737,7 @@ Window {
             }
 
             PoniButton {
-                text: "Tutup (Esc)"
+                text: "Tutup"
                 variant: "danger"
                 implicitHeight: 30
                 Accessible.name: "Hentikan suara dan tutup pengingat"
@@ -804,6 +829,8 @@ Window {
 
                     Text {
                         objectName: "headerDate"
+                        // Narrow pages have no room for the date next to the countdown pill.
+                        visible: island.expandedWidth >= 720 || island.liveStatus === ""
                         text: island.now.toLocaleString(Qt.locale("id_ID"), "ddd d MMM yyyy")
                         color: PoniTheme.text
                         font.family: PoniTheme.fontBody
@@ -872,17 +899,23 @@ Window {
                         }
                     }
 
+                    // Labelled and outlined so assistive touch is not mistaken for a decoration.
                     PoniButton {
                         objectName: "bubbleButton"
-                        variant: "ghost"
-                        circular: true
+                        variant: island.activity.bubbleMode ? "primary" : "subtle"
                         implicitHeight: 28
+                        leftPadding: 10; rightPadding: 10
                         iconSize: 15
                         icon.source: "icons/bubble.svg"
-                        highlighted: !!island.activity.bubbleMode
+                        text: "Bubble"
+                        font.weight: Font.DemiBold
                         ToolTip.visible: hovered
-                        ToolTip.text: island.activity.bubbleMode ? "Kembali ke notch" : "Jadikan bubble"
-                        Accessible.name: "Mode bubble"
+                        ToolTip.text: island.activity.bubbleMode
+                            ? "Assistive touch aktif · klik untuk kembali ke notch"
+                            : "Assistive touch: tombol bulat yang bisa digeser"
+                        Accessible.name: "Mode assistive touch"
+                        Accessible.checkable: true
+                        Accessible.checked: !!island.activity.bubbleMode
                         onClicked: {
                             const enable = !island.activity.bubbleMode
                             island.pinned = false
@@ -1004,6 +1037,13 @@ Window {
                     }
                 }
                 Component {
+                    id: calendarPage
+                    KalenderPage {
+                        service: island.service
+                        now: island.now
+                    }
+                }
+                Component {
                     id: settingsPage
                     SettingsPage {
                         service: island.service
@@ -1012,7 +1052,7 @@ Window {
 
                 Repeater {
                     model: [homePage, mediaPage, focusPage, shelfPage, todoPage,
-                            prayerPage, notesPage, systemPage, settingsPage]
+                            prayerPage, notesPage, systemPage, calendarPage, settingsPage]
                     delegate: Loader {
                         id: pageLoader
                         required property Component modelData
@@ -1022,7 +1062,7 @@ Window {
                         property bool visited: false
                         active: selected || (visited && (modelData === focusPage || modelData === shelfPage
                             || modelData === todoPage || modelData === prayerPage || modelData === notesPage
-                            || modelData === settingsPage))
+                            || modelData === calendarPage || modelData === settingsPage))
                         onSelectedChanged: { if (selected) visited = true }
                         sourceComponent: modelData
 

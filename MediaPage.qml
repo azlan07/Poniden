@@ -154,53 +154,11 @@ Item {
                         Item { Layout.fillWidth: true }
 
                         // Compact Ambient FX Selector Pill
-                        Rectangle {
-                            Layout.preferredWidth: fxRow.implicitWidth + 6
-                            Layout.preferredHeight: 22
-                            radius: 11
-                            color: Qt.rgba(PoniTheme.bg.r, PoniTheme.bg.g, PoniTheme.bg.b, 0.72)
-                            border.width: 1
-                            border.color: PoniTheme.ghostBorder
-
-                            Row {
-                                id: fxRow
-                                anchors.centerIn: parent
-                                spacing: 2
-
-                                Repeater {
-                                    model: ["Listrik", "Kode", "Hujan"]
-                                    delegate: Button {
-                                        id: fxBtn
-                                        required property string modelData
-                                        required property int index
-                                        readonly property bool active: mediaView.fxMode === index
-                                        implicitHeight: 18
-                                        implicitWidth: fxTxt.implicitWidth + 12
-                                        hoverEnabled: true
-                                        onClicked: mediaView.service.setDisplayModel("media_fx", index)
-                                        HoverHandler { cursorShape: Qt.PointingHandCursor }
-
-                                        background: Rectangle {
-                                            radius: 9
-                                            color: fxBtn.active ? PoniTheme.cardElevated
-                                                : fxBtn.hovered ? Qt.rgba(1, 1, 1, 0.06) : "transparent"
-                                            Behavior on color { enabled: PoniTheme.motionEnabled; ColorAnimation { duration: PoniTheme.durationState } }
-                                        }
-                                        contentItem: Text {
-                                            id: fxTxt
-                                            text: fxBtn.modelData
-                                            color: fxBtn.active
-                                                ? (fxBtn.index === 1 ? PoniTheme.emeraldBright : PoniTheme.isLight ? PoniTheme.sky : PoniTheme.skySoft)
-                                                : fxBtn.hovered ? PoniTheme.text : PoniTheme.muted
-                                            font.family: PoniTheme.fontBody
-                                            font.pixelSize: 10
-                                            font.weight: fxBtn.active ? Font.DemiBold : Font.Medium
-                                            horizontalAlignment: Text.AlignHCenter
-                                            verticalAlignment: Text.AlignVCenter
-                                        }
-                                    }
-                                }
-                            }
+                        PoniSegmented {
+                            implicitHeight: 24
+                            options: ["Listrik", "Kode", "Hujan"]
+                            current: mediaView.fxMode
+                            onPicked: index => mediaView.service.setDisplayModel("media_fx", index)
                         }
                     }
 

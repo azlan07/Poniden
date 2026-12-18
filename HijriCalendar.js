@@ -38,8 +38,79 @@ function jdnToGregorian(jd) {
     return { year: year, month: month, day: day }
 }
 
+// Government dates [hijriMonth, hijriDay, "yyyy-mm-dd", source]. A month listed here is shifted to
+// match; every other month stays on the tabular estimate.
+// shortcut: covers 1447-1449 H only, add the next SKB / sidang isbat dates each year.
+var ANCHORS = [
+    [7, 27, "2026-01-16", "SKB 2026"],
+    [9, 1, "2026-02-19", "Sidang isbat"],
+    [10, 1, "2026-03-21", "Sidang isbat"],
+    [12, 10, "2026-05-27", "SKB 2026"],
+    [1, 1, "2026-06-16", "SKB 2026"],
+    [3, 12, "2026-08-25", "SKB 2026"],
+    [7, 27, "2027-01-05", "SKB 2027"],
+    [10, 1, "2027-03-10", "SKB 2027"],
+    [12, 10, "2027-05-17", "SKB 2027"],
+    [1, 1, "2027-06-06", "SKB 2027"],
+    [3, 12, "2027-08-15", "SKB 2027"],
+    [7, 27, "2027-12-26", "SKB 2027"]
+]
+var _anchors = null
+
+function monthIndex(y, m) {
+    return y * 12 + m - 1
+}
+
+function anchors() {
+    if (_anchors) return _anchors
+    _anchors = {}
+    for (var i = 0; i < ANCHORS.length; ++i) {
+        var a = ANCHORS[i], g = a[2].split("-")
+        var jd = gregorianToJdn(+g[0], +g[1], +g[2]) - a[1] + 1
+        var y = tabularFromJdn(jd + 14).year // mid-month: safe across new year
+        _anchors[monthIndex(y, a[0])] = { jd: jd, source: a[3] }
+    }
+    return _anchors
+}
+
+// Where a month's date comes from; "" means tabular estimate.
+function monthSource(y, m) {
+    var a = anchors()[monthIndex(y, m)]
+    return a ? a.source : ""
+}
+
+// First day of a month: the tabular date, pulled so every month up to an anchor stays 29 or 30 days.
+function hijriToJdn(y, m, d) {
+    var n = monthIndex(y, m), list = anchors()
+    var start = tabularToJdn(y, m, 1), low = -Infinity, high = Infinity
+    for (var key in list) {
+        var k = n - key
+        low = Math.max(low, list[key].jd + (k > 0 ? 29 : 30) * k)
+        high = Math.min(high, list[key].jd + (k > 0 ? 30 : 29) * k)
+    }
+    return Math.max(low, Math.min(high, start)) + d - 1
+}
+
 function jdnToHijri(jd) {
-    // Tabular Islamic / Kuwaiti JDN conversion (fast, offline, accurate)
+    var t = tabularFromJdn(jd)
+    var y = t.year, m = t.month
+    if (jd < hijriToJdn(y, m, 1)) {
+        if (--m < 1) { m = 12; --y }
+    } else {
+        var ny = m === 12 ? y + 1 : y, nm = m === 12 ? 1 : m + 1
+        if (jd >= hijriToJdn(ny, nm, 1)) { y = ny; m = nm }
+    }
+    return {
+        year: y,
+        month: m,
+        day: jd - hijriToJdn(y, m, 1) + 1,
+        monthName: HIJRI_MONTHS[m - 1] || "",
+        shortMonth: HIJRI_SHORT[m - 1] || ""
+    }
+}
+
+function tabularFromJdn(jd) {
+    // Tabular (arithmetic) Islamic calendar
     var l = jd - 1948440 + 10632
     var n = Math.floor((l - 1) / 10631)
     l = l - 10631 * n + 354
@@ -50,16 +121,10 @@ function jdnToHijri(jd) {
     var m = Math.floor((24 * l) / 709)
     var d = l - Math.floor((709 * m) / 24)
     var y = 30 * n + j - 30
-    return {
-        year: y,
-        month: m,
-        day: d,
-        monthName: HIJRI_MONTHS[m - 1] || "",
-        shortMonth: HIJRI_SHORT[m - 1] || ""
-    }
+    return { year: y, month: m, day: d }
 }
 
-function hijriToJdn(y, m, d) {
+function tabularToJdn(y, m, d) {
     return d + Math.ceil(29.5 * (m - 1)) + (y - 1) * 354
         + Math.floor((3 + 11 * y) / 30) + 1948439
 }

@@ -12,7 +12,8 @@ Dokumen ini merangkum daftar fitur lengkap, tech stack, integrasi sistem, dan st
 - **Mode Hover (Ringkas):** Arahkan kursor ke notch untuk melihat cincin baterai + persen (`⚡`), jam tabular (`HH:mm`), dan 5-bar waveform.
 - **Live Status Bar:** Menampilkan hitung mundur langsung dengan aksen amber saat Pomodoro aktif atau ada pengingat To-do dalam 1 jam ke depan.
 - **Drag-and-Drop Langsung ke Notch:** Seret file/folder dari file manager langsung ke notch untuk otomatis menyimpannya ke tab **Shelf**.
-- **Mode Alert Overlay (`LayerOverlay`):** Saat alarm Fokus atau waktu Salat tiba, notch naik ke `LayerOverlay` (tetap tampil di atas fullscreen) dengan aksen **crimson (`#DC2626`)**, memutar audio notifikasi/azan, dan menyediakan tombol **`Tutup (Esc)`**.
+- **Mode Alert Overlay (`LayerOverlay`):** Saat alarm Fokus atau waktu Salat tiba, notch naik ke `LayerOverlay` (tetap tampil di atas fullscreen) dengan aksen **crimson (`#DC2626`)**, memutar audio notifikasi/azan, dan menyediakan tombol **`Tutup`** (alert tidak mengambil fokus keyboard).
+- **Kalender:** Masehi ⇄ Hijriah, libur nasional dan cuti bersama 2026–2027 (SKB 3 Menteri), hari besar Islam, penjelasan; tanda libur pribadi (rentang) dan acara dengan pengingat (default 08:00).
 - **Mode Bubble (assistive touch):** bulatan mata 44px bergaris tipis yang bisa digeser; posisi tersimpan; klik membuka panel sebagai popup. On/off lewat tombol header, menu tray, Setelan, atau `Meta+Alt+B` (`poni.sh --toggle-bubble`).
 - **Saat aplikasi penuh:** pilih *Tetap tampil*, *Sembunyi*, atau *Jadi bubble*.
 - **Sumber azan:** file sendiri terpisah untuk Subuh dan waktu lainnya; bila hilang atau gagal diputar, azan bawaan dipakai.
@@ -58,12 +59,13 @@ Dokumen ini merangkum daftar fitur lengkap, tech stack, integrasi sistem, dan st
      - Kecepatan **Jaringan** (`↓` / `↑`), info **Perangkat**, **Kernel**, dan **Uptime**.
 
 9. **Setelan (`SettingsPage.qml` & `PoniTheme.qml`)**
-   - **Tab Tampilan:** 3 Layout Beranda, 4 Gaya Mata Stitch (*NotchOS, Biasa, Kucing, Buas*), 3 Ukuran Mata (*Kecil, Normal, Besar*) + pratinjau interaktif klik-kedip, dan **4 Tema Warna NotchOS** (*Klasik, Terang, Gelap, Brutal*).
-   - **Tab Perilaku:** Sembunyikan saat fullscreen, Notch lebih kecil, Tampilkan mata saat idle, Tampilkan baterai saat hover, dan Animasi transisi (menghormati `ReducedMotion` & `KDE AnimationDurationFactor`).
+   - **Tab Tampilan:** 3 Layout Beranda, 6 Gaya Mata (*NotchOS, Biasa, Kucing, Buas, Riak, Pusaran*), 3 Ukuran Mata (*Kecil, Normal, Besar*) + pratinjau interaktif klik-kedip, dan **4 Tema Warna NotchOS** (*Klasik, Terang, Gelap, Brutal*).
+   - **Tab Suara:** file azan sendiri (Subuh terpisah dari waktu lain).
+   - **Tab Perilaku:** Perilaku saat jendela penuh/dimaksimalkan (tetap tampil, sembunyikan, atau jadi bubble), Notch lebih kecil, Tampilkan mata saat idle, Tampilkan baterai saat hover, dan Animasi transisi (menghormati `ReducedMotion` & `KDE AnimationDurationFactor`).
 
 ### C. Integrasi Desktop & System Tray (`poni.py`)
 - **Single-Instance Lock** via `QLockFile` per profil pengguna.
-- **System Tray Icon** bergaya obsidian/putih/emerald dengan menu: Buka panel, Toggle auto-hide fullscreen, Toggle Autostart KDE (`~/.config/autostart/io.poni.desktop` atomik), dan Keluar.
+- **System Tray Icon** bergaya obsidian/putih/emerald dengan menu: Buka panel, sembunyikan saat jendela penuh/dimaksimalkan, mode bubble, shortcut bubble (Meta+Alt+B), Toggle Autostart KDE (`~/.config/autostart/io.poni.desktop` atomik), dan Keluar.
 
 ---
 
@@ -114,7 +116,11 @@ Dokumen ini merangkum daftar fitur lengkap, tech stack, integrasi sistem, dan st
 ├── PrayerPage.qml        # Tab Salat (tanggal Hijriah, countdown, 7 kota, uji Azan Mekkah 5 waktu)
 ├── NotesPage.qml         # Tab Catatan auto-save + dialog konfirmasi hapus
 ├── SystemPage.qml        # Tab Sistem (4 KPI + Wi-Fi + IP + jaringan + perangkat)
-├── SettingsPage.qml      # Tab Setelan v0.4.0 (Tampilan & Perilaku)
+├── KalenderPage.qml      # Kalender Masehi/Hijriah, libur, hari besar Islam
+├── HariBesar.js          # Data libur SKB dan hari besar (tambah tiap tahun)
+├── PoniTap.qml           # Area klik yang bisa dijangkau keyboard
+├── PoniSegmented.qml     # Pill pilihan
+├── SettingsPage.qml      # Tab Setelan v0.4.0 (Tampilan, Perilaku, Suara)
 ├── test_activities.py    # Test state & pengaturan (python3 -B test_activities.py)
 ├── qmldir                # Registrasi singleton PoniTheme
 ├── audio/                # 5 file Ogg Vorbis Azan Mekkah (subuh, zuhur, asar, magrib, isya)

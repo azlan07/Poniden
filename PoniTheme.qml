@@ -37,13 +37,13 @@ QtObject {
             cardHover: "#D9D4DE",
             text: "#1C1B1D",
             muted: "#52525B",
-            subtle: "#64646D",
+            subtle: "#55555E",
             emerald: "#006E2F",
-            emeraldBright: "#15803D",
+            emeraldBright: "#0F6B32",
             emeraldTint: "#DCFCE7",
             sky: "#005AB3",
             skySoft: "#DBEAFE",
-            amber: "#A35200",
+            amber: "#8A4500",
             crimson: "#BA1A1A",
             crimsonSoft: "#991B1B",
             crimsonTint: "#FEE2E2",
@@ -111,7 +111,6 @@ QtObject {
     readonly property color card: selected.card
     readonly property color cardElevated: selected.cardElevated
     readonly property color cardHover: selected.cardHover
-    readonly property color surfaceHigh: selected.cardHover
 
     // Foregrounds
     readonly property color text: selected.text
@@ -124,15 +123,10 @@ QtObject {
     readonly property color emeraldTint: selected.emeraldTint
     readonly property color sky: selected.sky
     readonly property color skySoft: selected.skySoft
-    readonly property color skyDeep: "#0B4CA8"
-    readonly property color skyMid: "#11244A"
     readonly property color amber: selected.amber
     readonly property color crimson: selected.crimson
     readonly property color crimsonSoft: selected.crimsonSoft
     readonly property color crimsonTint: selected.crimsonTint
-    readonly property color error: selected.crimson
-    readonly property color errorSoft: selected.crimsonSoft
-    readonly property color errorTint: selected.crimsonTint
     readonly property color accent: selected.accent
     readonly property color accentText: selected.accentText
     readonly property color shellBorder: selected.shellBorder
@@ -143,10 +137,8 @@ QtObject {
     readonly property color ghostBorderStrong: isLight ? Qt.rgba(0, 0, 0, 0.16) : Qt.rgba(1, 1, 1, 0.14)
 
     // Radii
-    readonly property int radiusSm: 6
     readonly property int radiusDefault: 12
     readonly property int radiusMd: 16
-    readonly property int radiusLg: 22
     readonly property int radiusXl: 28
 
     // Motion Timings (NotchOS Spec)

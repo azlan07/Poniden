@@ -334,17 +334,17 @@ ColumnLayout {
                     Layout.preferredHeight: 21
                     radius: 10.5
                     color: page.ipCopied ? PoniTheme.emeraldTint
-                        : ipArea.containsMouse ? PoniTheme.cardHover : PoniTheme.cardElevated
+                        : ipArea.hovered ? PoniTheme.cardHover : PoniTheme.cardElevated
                     border.width: 1
                     border.color: page.ipCopied ? PoniTheme.emerald : PoniTheme.ghostBorder
                     Behavior on color { enabled: PoniTheme.motionEnabled; ColorAnimation { duration: PoniTheme.durationState } }
 
-                    MouseArea {
+                    PoniTap {
                         id: ipArea
+                        Accessible.name: "Salin IP lokal"
+                        radius: 10.5
                         anchors.fill: parent
-                        hoverEnabled: true
                         enabled: !!(page.stats.localIp)
-                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                         onClicked: {
                             page.metrics.copyText(page.stats.localIp)
                             page.ipCopied = true
@@ -352,7 +352,7 @@ ColumnLayout {
                         }
                     }
 
-                    ToolTip.visible: ipArea.containsMouse && !!(page.stats.localIp)
+                    ToolTip.visible: ipArea.hovered && !!(page.stats.localIp)
                     ToolTip.text: "Klik untuk menyalin IP lokal"
 
                     Row {

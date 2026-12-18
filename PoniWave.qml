@@ -40,7 +40,7 @@ Item {
 
                 Behavior on height {
                     enabled: PoniTheme.motionEnabled
-                    NumberAnimation { duration: 180; easing.type: Easing.InOutQuad }
+                    NumberAnimation { duration: 140; easing.type: Easing.InOutQuad }
                 }
             }
         }
@@ -49,7 +49,7 @@ Item {
     Timer {
         running: wave.visible && wave.playing && PoniTheme.motionEnabled
         repeat: true
-        interval: 220
+        interval: 420
         onTriggered: wave.step = (wave.step + 1) % wave.patterns.length
     }
 }

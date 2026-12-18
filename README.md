@@ -42,7 +42,9 @@ Notch desktop bergaya Dynamic Island untuk **CachyOS dan KDE Plasma 6 di Wayland
 - **Media (MPRIS2 + Live Visualizer):** Kontrol playback MPRIS lengkap dengan scrubber bar dan ambient visualizer ringan (**Listrik**, **Kode**, **Hujan**) yang otomatis aktif hanya saat musik berjalan.
 - **Fokus (Pomodoro), Shelf, & Catatan:** Timer Pomodoro dengan cincin 96px, 4 ronde, kustom durasi & volume alarm; Shelf referensi lokal 3 kolom drag-in/drag-out tanpa menyalin file; serta Catatan lokal auto-save dengan baris pertama sebagai judul otomatis.
 - **Sistem (Telemetri Linux + Wi-Fi & IP):** 4 kartu KPI live setiap 1,5 detik (`CPU`, `RAM`, `Disk /`, `Suhu CPU` + nama sensor `hwmon`), informasi **Wi-Fi** (SSID, kekuatan sinyal %, pita frekuensi), **IP lokal sekarang** (klik untuk menyalin), kecepatan jaringan `↓ / ↑`, kernel, dan uptime.
-- **Setelan & 4 Tema NotchOS:** 4 palet tema (*Klasik, Terang, Gelap, Brutal*), 4 gaya mata + ukuran mata dengan pratinjau klik-kedip, 3 layout Beranda, ukuran notch ringkas, auto-hide saat jendela fullscreen/maximized (alert Pomodoro & Azan tetap naik ke `LayerOverlay`), dan animasi yang menghormati `ReducedMotion` & `KDE AnimationDurationFactor`.
+- **Kalender:** kalender Masehi ⇄ Hijriah dengan libur nasional dan cuti bersama 2026–2027 (SKB 3 Menteri), hari besar Islam, penjelasan penanggalan Hijriah, serta tanda sendiri: libur pribadi (bisa rentang tanggal) dan acara dengan pengingat.
+- **Assistive touch:** tombol **Bubble** mengubah notch menjadi bulatan yang bisa digeser.
+- **Setelan & 4 Tema NotchOS:** 4 palet tema (*Klasik, Terang, Gelap, Brutal*), 6 gaya mata + ukuran mata dengan pratinjau klik-kedip, 3 layout Beranda, ukuran notch ringkas, pilihan perilaku saat jendela fullscreen/maximized (tampil, sembunyi, bubble) (alert Pomodoro & Azan tetap naik ke `LayerOverlay`), dan animasi yang menghormati `ReducedMotion` & `KDE AnimationDurationFactor`.
 
 ## Menjalankan di CachyOS
 

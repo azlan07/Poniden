@@ -146,7 +146,7 @@ ColumnLayout {
                     height: 44
                     radius: PoniTheme.radiusDefault
                     color: isCurrent ? PoniTheme.cardElevated
-                        : noteHover.containsMouse ? Qt.rgba(PoniTheme.isLight ? 0 : 1, PoniTheme.isLight ? 0 : 1, PoniTheme.isLight ? 0 : 1, 0.04)
+                        : noteHover.hovered ? Qt.rgba(PoniTheme.isLight ? 0 : 1, PoniTheme.isLight ? 0 : 1, PoniTheme.isLight ? 0 : 1, 0.04)
                         : "transparent"
 
                     Behavior on color { enabled: PoniTheme.motionEnabled; ColorAnimation { duration: PoniTheme.durationState } }
@@ -165,11 +165,10 @@ ColumnLayout {
                         Behavior on opacity { enabled: PoniTheme.motionEnabled; NumberAnimation { duration: PoniTheme.durationState } }
                     }
 
-                    MouseArea {
+                    PoniTap {
                         id: noteHover
+                        Accessible.name: noteRow.modelData.title
                         anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
                         onClicked: page.select(noteRow.modelData.id, page.service.noteText(noteRow.modelData.id))
                     }
 

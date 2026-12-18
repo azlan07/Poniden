@@ -50,6 +50,25 @@ def prayer_times(day, city):
 
 
 STALE_SECONDS = 300
+MARK_KINDS = ("libur", "acara")
+REMIND_AT = "08:00"  # for events without their own time
+
+
+def mark_due(mark):
+    """When an event reminds: its first day at its own time."""
+    return datetime.fromisoformat(f"{mark['start']}T{mark['time'] or REMIND_AT}").timestamp()
+
+
+def valid_mark(mark):
+    try:
+        if not (isinstance(mark["title"], str) and mark["kind"] in MARK_KINDS
+                and type(mark["notified"]) is bool and isinstance(mark["id"], str)):
+            return False
+        mark_due(mark)
+        return date.fromisoformat(mark["start"]) <= date.fromisoformat(mark["end"])
+    except (KeyError, TypeError, ValueError):
+        return False
+
 INT_RANGES = {
     "phase": (0, 2), "rounds": (0, 10**9), "focus_sessions": (0, 10**9),
     "focus_minutes": (1, 120), "break_minutes": (1, 60),
@@ -91,6 +110,7 @@ def sanitize(saved, defaults):
     for key, valid_item in (
         ("notes", lambda n: isinstance(n, dict) and isinstance(n.get("id"), str) and isinstance(n.get("text"), str)),
         ("files", lambda path: isinstance(path, str)),
+        ("marks", valid_mark),
     ):
         if key in clean:
             kept = [item for item in clean[key] if valid_item(item)]
@@ -103,6 +123,7 @@ class Activities(QObject):
     changed = Signal()
     listsChanged = Signal()
     notesChanged = Signal()
+    marksChanged = Signal()
     reminder = Signal(str, str)
 
     def __init__(self):
@@ -110,7 +131,7 @@ class Activities(QObject):
         self.settings = QSettings("Poni", "Activities")
         self.state = {
             "phase": 0, "rounds": 0, "focus_minutes": 25, "break_minutes": 5,
-            "remaining": 1500, "deadline": 0, "files": [], "tasks": [], "notes": [],
+            "remaining": 1500, "deadline": 0, "files": [], "tasks": [], "notes": [], "marks": [],
             "focus_day": "", "focus_sessions": 0,
             "city": "Jakarta", "prayer_alerts": False, "last_prayer": "",
             "fullscreen_mode": 1, "bubble_mode": False, "bubble_x": -1, "bubble_y": -1,
@@ -166,6 +187,33 @@ class Activities(QObject):
     @Property("QVariantList", notify=listsChanged)
     def todoItems(self):
         return self.snapshot["tasks"]
+
+    @Property("QVariantList", notify=marksChanged)
+    def marks(self):
+        return self.state["marks"]
+
+    @Slot(str, str, str, str, str, result=bool)
+    def addMark(self, start, end, title, kind, clock):
+        """start/end are yyyy-mm-dd, clock is HH:MM or empty; holidays never remind."""
+        clock = clock.strip() if kind == "acara" else ""
+        if len(clock) == 4 and clock[1] == ":":
+            clock = "0" + clock
+        mark = {"id": uuid4().hex, "title": title.strip()[:80], "kind": kind, "start": start,
+                "end": end, "time": clock, "notified": False}
+        if not mark["title"] or len(clock) not in (0, 5) or not valid_mark(mark):
+            return False
+        # A range that is already over is history, not a reminder.
+        mark["notified"] = end < date.today().isoformat()
+        self.state["marks"] = sorted(self.state["marks"] + [mark], key=lambda m: (m["start"], m["time"]))
+        self.save()
+        self.marksChanged.emit()
+        return True
+
+    @Slot(str)
+    def removeMark(self, mark_id):
+        self.state["marks"] = [m for m in self.state["marks"] if m["id"] != mark_id]
+        self.save()
+        self.marksChanged.emit()
 
     def write(self):
         self.note_timer.stop()
@@ -231,6 +279,15 @@ class Activities(QObject):
             if task["due"] and not task["done"] and not task["notified"] and task["due"] <= now:
                 task["notified"] = True
                 alerts.append(("To-do", task["title"]))
+
+        for mark in s["marks"] if check_reminders else ():
+            if mark["kind"] == "acara" and not mark["notified"] and mark_due(mark) <= now:
+                mark["notified"] = True
+                # Past events (app was closed for days) stay quiet.
+                if mark["end"] >= date.today().isoformat():
+                    alerts.append(("Acara", mark["title"]))
+                else:
+                    self.write()
 
         today = date.today().isoformat()
         city = s["city"]
@@ -326,7 +383,7 @@ class Activities(QObject):
             "sessionsToday": s["focus_sessions"] if s["focus_day"] == today else 0,
             "phase": ("Fokus", "Istirahat", "Istirahat panjang")[s["phase"]],
             "running": bool(s["deadline"]), "remaining": remaining,
-            "round": s["rounds"] % 4 + 1 if s["phase"] == 0 else (s["rounds"] - 1) % 4 + 1,
+            "round": s["rounds"] % 4 + 1 if s["phase"] == 0 else (max(s["rounds"], 1) - 1) % 4 + 1,
             "focusMinutes": s["focus_minutes"], "breakMinutes": s["break_minutes"],
             "focusTotal": self.phase_seconds(),
             "focusVolume": s["focus_volume"], "prayerVolume": s["prayer_volume"],
@@ -429,12 +486,12 @@ class Activities(QObject):
             return False
         title = title.strip()[:160]
         minutes = minutes.strip()
-        if not title or (minutes and (not minutes.isdecimal() or not 1 <= int(minutes) <= 10080)):
+        if not title or (minutes and (not minutes.isdecimal() or not 0 <= int(minutes) <= 10080)):
             return False
         task = self.state["tasks"][index]
         task["title"] = title
-        if minutes:
-            task["due"] = int(time.time()) + int(minutes) * 60
+        if minutes:  # "0" removes the reminder
+            task["due"] = int(time.time()) + int(minutes) * 60 if int(minutes) else 0
             task["notified"] = False
         self.save()
         return True

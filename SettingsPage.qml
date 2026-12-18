@@ -206,14 +206,14 @@ ColumnLayout {
                         radius: 18
                         color: PoniTheme.bg
                         border.width: 1
-                        border.color: previewArea.containsMouse ? PoniTheme.ghostBorderStrong : PoniTheme.ghostBorder
+                        border.color: previewArea.hovered ? PoniTheme.ghostBorderStrong : PoniTheme.ghostBorder
                         Behavior on border.color { enabled: PoniTheme.motionEnabled; ColorAnimation { duration: PoniTheme.durationState } }
 
-                        MouseArea {
+                        PoniTap {
                             id: previewArea
+                            Accessible.name: "Pratinjau kedipan mata"
+                            radius: 18
                             anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: previewEyes.triggerBlink()
                         }
 
@@ -241,7 +241,7 @@ ColumnLayout {
                             color: PoniTheme.muted
                             font.family: PoniTheme.fontBody
                             font.pixelSize: 10
-                            opacity: previewArea.containsMouse ? 1 : 0.5
+                            opacity: previewArea.hovered ? 1 : 0.5
                             Behavior on opacity { enabled: PoniTheme.motionEnabled; NumberAnimation { duration: PoniTheme.durationState } }
                         }
                     }
@@ -390,7 +390,7 @@ ColumnLayout {
                     spacing: 6
                     Text {
                         Layout.fillWidth: true
-                        text: "Saat aplikasi layar penuh"
+                        text: "Saat jendela penuh atau dimaksimalkan"
                         color: PoniTheme.text
                         font.family: PoniTheme.fontBody
                         font.pixelSize: 12

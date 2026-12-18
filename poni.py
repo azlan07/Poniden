@@ -25,6 +25,7 @@ app.setQuitOnLastWindowClosed(False)
 palette = app.palette()
 for role, color in {
     "Window": "#050507", "Base": "#141418", "Button": "#1E1E24",
+    "AlternateBase": "#1E1E24", "ToolTipBase": "#1E1E24", "ToolTipText": "#FAFAFA",
     "Text": "#FAFAFA", "WindowText": "#FAFAFA", "ButtonText": "#FAFAFA",
     "PlaceholderText": "#9CA3AF", "Highlight": "#22C55E", "HighlightedText": "#050507",
 }.items():
@@ -133,7 +134,7 @@ def open_panel():
 
 
 menu.addAction("Buka " + brand, open_panel)
-fullscreen = menu.addAction("Sembunyikan saat jendela penuh")
+fullscreen = menu.addAction("Sembunyikan saat layar penuh/dimaksimalkan")
 fullscreen.setCheckable(True)
 bubble = menu.addAction("Mode bubble (assistive touch)")
 bubble.setCheckable(True)
@@ -167,6 +168,16 @@ def escaped_launcher():
     for char in ('\\', '"', '`', '$'):
         launcher = launcher.replace(char, '\\' + char)
     return launcher.replace('\\', '\\\\')
+
+
+def refresh_entry(path, rewrite):
+    """Rewrite an enabled entry that still points at another copy of Poniden."""
+    try:
+        if path.is_file() and not path.is_symlink() \
+                and f'"{escaped_launcher()}"' not in path.read_text(encoding="utf-8"):
+            rewrite(True)
+    except (OSError, UnicodeError) as error:
+        tray.showMessage(brand, str(error))
 
 
 def set_autostart(enabled):
@@ -343,16 +354,20 @@ window.dismissAlert.connect(dismiss_alert)
 app.aboutToQuit.connect(activities.flushNotes)
 activities.reminder.connect(show_reminder)
 tray.show()
-try:
-    if entry.is_file() and not entry.is_symlink():
-        legacy_entry = entry.read_text(encoding="utf-8")
-        branded_entry = legacy_entry.replace("\nName=Poni\n", f"\nName={brand}\n", 1)
-        if legacy_entry != branded_entry:
-            write_autostart(branded_entry)
-except (OSError, UnicodeError) as error:
-    tray.showMessage(brand, str(error))
+refresh_entry(entry, set_autostart)
+refresh_entry(shortcut_entry, set_shortcut)
 
 window.setProperty("ready", True)
+
+
+def clean_child_environment():
+    # Ours only: apps opened from Shelf must not inherit software rendering or the Basic style.
+    for name in ("QT_QUICK_BACKEND", "QT_QUICK_CONTROLS_STYLE", "PYTHONDONTWRITEBYTECODE",
+                 "QT_WAYLAND_SHELL_INTEGRATION"):
+        os.environ.pop(name, None)
+
+
+QTimer.singleShot(0, clean_child_environment)
 result = app.exec()
 activities.flushNotes()
 pending_alerts.clear()
