@@ -189,6 +189,7 @@ StackLayout {
 
                     // Dynamic Weather Vector Glyph
                     Item {
+                        id: glyph
                         Layout.preferredWidth: 48
                         Layout.preferredHeight: 44
                         readonly property int code: home.location.weatherCode ?? -1
@@ -204,21 +205,21 @@ StackLayout {
                                 strokeWidth: -1
                                 fillColor: "#FF9F0A"
                                 PathAngleArc {
-                                    centerX: parent.parent.isClear ? 24 : 20
-                                    centerY: parent.parent.isClear ? 20 : 16
-                                    radiusX: parent.parent.isClear ? 11 : 8
-                                    radiusY: parent.parent.isClear ? 11 : 8
+                                    centerX: glyph.isClear ? 24 : 20
+                                    centerY: glyph.isClear ? 20 : 16
+                                    radiusX: glyph.isClear ? 11 : 8
+                                    radiusY: glyph.isClear ? 11 : 8
                                     startAngle: 0; sweepAngle: 360
                                 }
                             }
                             ShapePath {
                                 strokeWidth: -1
-                                fillColor: parent.parent.isClear ? "transparent" : "#F3F4F6"
+                                fillColor: glyph.isClear ? "transparent" : "#F3F4F6"
                                 PathSvg { path: "M 17 33 H 34 A 7 7 0 0 0 35.4 19.14 A 9 9 0 0 0 18 21 A 6 6 0 0 0 17 33 Z" }
                             }
                             ShapePath {
                                 strokeWidth: 2
-                                strokeColor: parent.parent.isRainy ? "#AAC7FF" : "transparent"
+                                strokeColor: glyph.isRainy ? "#AAC7FF" : "transparent"
                                 capStyle: ShapePath.RoundCap
                                 fillColor: "transparent"
                                 PathSvg { path: "M 18 37 L 16 41 M 25 37 L 23 41 M 32 37 L 30 41" }
@@ -361,6 +362,7 @@ StackLayout {
                             Text {
                                 Layout.maximumWidth: 230
                                 text: home.nextTaskSummary
+                                textFormat: Text.PlainText
                                 color: PoniTheme.muted
                                 font.family: PoniTheme.fontBody
                                 font.pixelSize: 11
@@ -559,6 +561,7 @@ StackLayout {
                             Text {
                                 Layout.fillWidth: true
                                 text: home.nextTaskSummary
+                                textFormat: Text.PlainText
                                 color: PoniTheme.muted
                                 font.family: PoniTheme.fontBody
                                 font.pixelSize: 11
@@ -654,6 +657,8 @@ StackLayout {
                     Behavior on border.color { enabled: PoniTheme.motionEnabled; ColorAnimation { duration: PoniTheme.durationState } }
                 }
                 onAccepted: { if (searchButton.enabled) home.dashboard.searchCities(text) }
+                // Keep the window's Escape shortcut from closing the whole panel.
+                Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape
                 Keys.onDownPressed: { if (results.count > 0) results.forceActiveFocus() }
                 Keys.onEscapePressed: home.back()
             }
@@ -687,6 +692,7 @@ StackLayout {
             spacing: 4
             model: home.search.results
             keyNavigationEnabled: true
+            Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape
             Keys.onReturnPressed: home.chooseCity(currentIndex)
             Keys.onEnterPressed: home.chooseCity(currentIndex)
             Keys.onEscapePressed: home.back()

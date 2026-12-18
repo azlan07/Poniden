@@ -119,15 +119,17 @@ ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 4
                 radius: PoniTheme.radiusMd
-                color: cardArea.containsMouse && cell.modelData.exists ? PoniTheme.cardElevated : PoniTheme.card
+                color: cardOver.hovered && cell.modelData.exists ? PoniTheme.cardElevated : PoniTheme.card
                 border.width: 1
                 border.color: !cell.modelData.exists ? PoniTheme.crimson
-                    : cardArea.containsMouse ? PoniTheme.ghostBorderStrong : PoniTheme.ghostBorder
+                    : cardOver.hovered ? PoniTheme.ghostBorderStrong : PoniTheme.ghostBorder
                 scale: PoniTheme.motionEnabled && cardArea.pressed && cell.modelData.exists ? 0.97 : 1.0
 
                 Behavior on color { enabled: PoniTheme.motionEnabled; ColorAnimation { duration: PoniTheme.durationState } }
                 Behavior on border.color { enabled: PoniTheme.motionEnabled; ColorAnimation { duration: PoniTheme.durationState } }
                 Behavior on scale { enabled: PoniTheme.motionEnabled; NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+
+                HoverHandler { id: cardOver }
 
                 MouseArea {
                     id: cardArea
@@ -176,7 +178,7 @@ ColumnLayout {
 
                         // Subtle drag grip or hover remove button
                         PoniButton {
-                            visible: cardArea.containsMouse || !cell.modelData.exists
+                            visible: cardOver.hovered || !cell.modelData.exists
                             variant: !cell.modelData.exists ? "danger" : "ghost"
                             circular: true
                             implicitHeight: 22

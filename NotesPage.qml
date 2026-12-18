@@ -20,7 +20,7 @@ ColumnLayout {
 
     Dialog {
         id: confirm
-        anchors.centerIn: Overlay.overlay
+        anchors.centerIn: page
         modal: true
         padding: 16
         background: Rectangle {
@@ -170,7 +170,7 @@ ColumnLayout {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: page.select(noteRow.modelData.id, noteRow.modelData.text)
+                        onClicked: page.select(noteRow.modelData.id, page.service.noteText(noteRow.modelData.id))
                     }
 
                     ColumnLayout {
@@ -236,7 +236,7 @@ ColumnLayout {
                         color: PoniTheme.text
                         placeholderTextColor: PoniTheme.muted
                         selectionColor: PoniTheme.accent
-                        selectedTextColor: PoniTheme.onAccent
+                        selectedTextColor: PoniTheme.accentText
                         font.family: PoniTheme.fontBody
                         font.pixelSize: 13
                         background: null

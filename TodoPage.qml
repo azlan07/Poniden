@@ -74,7 +74,8 @@ RowLayout {
             const gFirst = Hijri.jdnToGregorian(startJdn)
             const firstDow = new Date(gFirst.year, gFirst.month - 1, gFirst.day).getDay()
             const gridStartJdn = startJdn - firstDow
-            for (let i = 0; i < 35; ++i) {
+            const cellCount = Math.max(35, Math.ceil((firstDow + Hijri.hijriMonthLength(page.viewHYear, page.viewHMonth)) / 7) * 7)
+            for (let i = 0; i < cellCount; ++i) {
                 const jd = gridStartJdn + i
                 const h = Hijri.jdnToHijri(jd)
                 const g = Hijri.jdnToGregorian(jd)
@@ -101,7 +102,9 @@ RowLayout {
         const first = new Date(page.viewYear, page.viewMonth, 1)
         const startOffset = first.getDay()
         const startDate = new Date(page.viewYear, page.viewMonth, 1 - startOffset)
-        for (let i = 0; i < 35; ++i) {
+        const monthDays = new Date(page.viewYear, page.viewMonth + 1, 0).getDate()
+        const cellCount = Math.max(35, Math.ceil((startOffset + monthDays) / 7) * 7)
+        for (let i = 0; i < cellCount; ++i) {
             const cur = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + i)
             const gy = cur.getFullYear()
             const gm = cur.getMonth() + 1
@@ -400,11 +403,14 @@ RowLayout {
                 height: modelData.when !== "" ? 46 : 38
                 radius: PoniTheme.radiusDefault
                 color: modelData.done ? PoniTheme.emeraldTint
-                    : rowHover.containsMouse ? PoniTheme.cardElevated : "transparent"
+                    : rowOver.hovered ? PoniTheme.cardElevated : "transparent"
                 scale: PoniTheme.motionEnabled && rowHover.pressed ? 0.985 : 1.0
 
                 Behavior on color { enabled: PoniTheme.motionEnabled; ColorAnimation { duration: PoniTheme.durationState } }
                 Behavior on scale { enabled: PoniTheme.motionEnabled; NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+
+                // Stays true over child buttons, unlike MouseArea.containsMouse.
+                HoverHandler { id: rowOver }
 
                 MouseArea {
                     id: rowHover
@@ -480,7 +486,7 @@ RowLayout {
 
                     PoniButton {
                         objectName: "deleteTask"
-                        visible: page.manageMode || rowHover.containsMouse
+                        visible: page.manageMode || rowOver.hovered
                         variant: page.manageMode ? "danger" : "ghost"
                         circular: true
                         implicitHeight: 24
@@ -665,7 +671,7 @@ RowLayout {
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: dayCell.modelData.primaryDay
-                            color: dayCell.modelData.isToday ? PoniTheme.onAccent
+                            color: dayCell.modelData.isToday ? PoniTheme.accentText
                                 : dayCell.modelData.inMonth ? PoniTheme.text : PoniTheme.subtle
                             font.family: PoniTheme.fontBody
                             font.pixelSize: page.calMode === 0 ? 10 : 11
@@ -677,7 +683,7 @@ RowLayout {
                             anchors.horizontalCenter: parent.horizontalCenter
                             visible: page.calMode === 0
                             text: dayCell.modelData.secondaryDay
-                            color: dayCell.modelData.isToday ? PoniTheme.onAccent
+                            color: dayCell.modelData.isToday ? PoniTheme.accentText
                                 : dayCell.modelData.inMonth ? PoniTheme.emerald : PoniTheme.subtle
                             opacity: dayCell.modelData.isToday ? 0.85 : 0.9
                             font.family: PoniTheme.fontMono

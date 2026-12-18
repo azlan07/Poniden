@@ -13,7 +13,7 @@ QtObject {
             cardHover: "#2A2A2C",
             text: "#FAFAFA",
             muted: "#9CA3AF",
-            subtle: "#6B7280",
+            subtle: "#858C99",
             emerald: "#22C55E",
             emeraldBright: "#4BE277",
             emeraldTint: "#003915",
@@ -24,7 +24,7 @@ QtObject {
             crimsonSoft: "#FFB4AB",
             crimsonTint: "#3B1214",
             accent: "#22C55E",
-            onAccent: "#050507",
+            accentText: "#050507",
             shellBorder: "transparent",
             borderScale: 1
         },
@@ -37,18 +37,18 @@ QtObject {
             cardHover: "#D9D4DE",
             text: "#1C1B1D",
             muted: "#52525B",
-            subtle: "#71717A",
+            subtle: "#64646D",
             emerald: "#006E2F",
             emeraldBright: "#15803D",
             emeraldTint: "#DCFCE7",
             sky: "#005AB3",
             skySoft: "#DBEAFE",
-            amber: "#D97706",
+            amber: "#A35200",
             crimson: "#BA1A1A",
             crimsonSoft: "#991B1B",
             crimsonTint: "#FEE2E2",
             accent: "#006E2F",
-            onAccent: "#FFFFFF",
+            accentText: "#FFFFFF",
             shellBorder: "#D4D0DA",
             borderScale: 1
         },
@@ -61,7 +61,7 @@ QtObject {
             cardHover: "#302F36",
             text: "#E5E1E4",
             muted: "#A1A1AA",
-            subtle: "#71717A",
+            subtle: "#8B8B94",
             emerald: "#4BE277",
             emeraldBright: "#86EFAC",
             emeraldTint: "#052E16",
@@ -72,7 +72,7 @@ QtObject {
             crimsonSoft: "#FCA5A5",
             crimsonTint: "#450A0A",
             accent: "#4BE277",
-            onAccent: "#052E16",
+            accentText: "#052E16",
             shellBorder: "#2A2A2C",
             borderScale: 1
         },
@@ -85,7 +85,7 @@ QtObject {
             cardHover: "#2D291E",
             text: "#FAFAFA",
             muted: "#B4A99A",
-            subtle: "#78716C",
+            subtle: "#8F8882",
             emerald: "#22C55E",
             emeraldBright: "#4BE277",
             emeraldTint: "#003915",
@@ -96,7 +96,7 @@ QtObject {
             crimsonSoft: "#FFB4AB",
             crimsonTint: "#3B1214",
             accent: "#FF9F0A",
-            onAccent: "#050507",
+            accentText: "#050507",
             shellBorder: "#FF9F0A",
             borderScale: 2
         }
@@ -134,7 +134,7 @@ QtObject {
     readonly property color errorSoft: selected.crimsonSoft
     readonly property color errorTint: selected.crimsonTint
     readonly property color accent: selected.accent
-    readonly property color onAccent: selected.onAccent
+    readonly property color accentText: selected.accentText
     readonly property color shellBorder: selected.shellBorder
     readonly property int borderScale: selected.borderScale
 

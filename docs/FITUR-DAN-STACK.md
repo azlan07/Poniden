@@ -1,18 +1,21 @@
-# Fitur & Tech Stack — Poniden v0.3.1
+# Fitur & Tech Stack — Poniden v0.4.0
 
-Dokumen ini merangkum daftar fitur lengkap, tech stack, integrasi sistem, dan struktur arsitektur **Poniden v0.3.1** (notch desktop bergaya Dynamic Island / NotchOS untuk CachyOS & KDE Plasma 6 di Wayland).
+Dokumen ini merangkum daftar fitur lengkap, tech stack, integrasi sistem, dan struktur arsitektur **Poniden v0.4.0** (notch desktop bergaya Dynamic Island / NotchOS untuk CachyOS & KDE Plasma 6 di Wayland).
 
 ---
 
 ## 1. Fitur Utama
 
 ### A. Notch Interaktif (Idle, Hover, Live Status, Drop, & Alert Overlay)
-- **Mode Idle Compact (`30px` / `26px` kecil):** Menempel mulus di tepi atas layar dengan *concave outer fillets* proporsional. Mendukung **4 gaya mata** (*NotchOS, Biasa, Kucing, Buas*) dan **3 ukuran mata** (*Kecil, Normal, Besar*).
+- **Mode Idle Compact (`30px` / `26px` kecil):** Menempel mulus di tepi atas layar dengan *concave outer fillets* proporsional. Mendukung **6 gaya mata** (*NotchOS, Biasa, Kucing, Buas, Riak, Pusaran*) dan **3 ukuran mata** (*Kecil, Normal, Besar*).
 - **Cincin Baterai & Equalizer Idle:** Saat audio/musik menyala pada mode idle, kapsul menampilkan **bulatan cincin indikator baterai** di kiri, mata di tengah, dan 5-bar waveform di kanan.
 - **Mode Hover (Ringkas):** Arahkan kursor ke notch untuk melihat cincin baterai + persen (`⚡`), jam tabular (`HH:mm`), dan 5-bar waveform.
 - **Live Status Bar:** Menampilkan hitung mundur langsung dengan aksen amber saat Pomodoro aktif atau ada pengingat To-do dalam 1 jam ke depan.
 - **Drag-and-Drop Langsung ke Notch:** Seret file/folder dari file manager langsung ke notch untuk otomatis menyimpannya ke tab **Shelf**.
 - **Mode Alert Overlay (`LayerOverlay`):** Saat alarm Fokus atau waktu Salat tiba, notch naik ke `LayerOverlay` (tetap tampil di atas fullscreen) dengan aksen **crimson (`#DC2626`)**, memutar audio notifikasi/azan, dan menyediakan tombol **`Tutup (Esc)`**.
+- **Mode Bubble (assistive touch):** bulatan mata 44px bergaris tipis yang bisa digeser; posisi tersimpan; klik membuka panel sebagai popup. On/off lewat tombol header, menu tray, Setelan, atau `Meta+Alt+B` (`poni.sh --toggle-bubble`).
+- **Saat aplikasi penuh:** pilih *Tetap tampil*, *Sembunyi*, atau *Jadi bubble*.
+- **Sumber azan:** file sendiri terpisah untuk Subuh dan waktu lainnya; bila hilang atau gagal diputar, azan bawaan dipakai.
 - **Auto-Hide Fullscreen/Maximized & Dynamic Input Masking:** Otomatis tersembunyi saat aplikasi fullscreen/maximized; input mask Wayland diperbarui mulus hingga ~60fps (`16ms` coalescing) agar klik di luar kapsul tetap tembus ke jendela di belakangnya.
 
 ### B. Halaman & Modul Aplikasi (8 Tab + Setelan)
@@ -94,7 +97,7 @@ Dokumen ini merangkum daftar fitur lengkap, tech stack, integrasi sistem, dan st
 ├── HijriCalendar.js      # Library konversi offline Masehi ⇄ Hijriah (JDN Kuwaiti/Tabular)
 ├── Poni.qml              # Window LayerShell, kapsul obsidian, concave ears, idle/hover/alert, & pill dock
 ├── PoniTheme.qml         # Singleton design tokens & 4 palet warna NotchOS
-├── PoniEyes.qml          # 4 gaya mata Stitch + 3 ukuran mata + animasi kedip/lirik
+├── PoniEyes.qml          # 6 gaya mata + 3 ukuran mata + animasi kedip/lirik
 ├── PoniButton.qml        # Tombol pill dengan hover/press micro-scale
 ├── PoniProgress.qml      # Progress bar halus dengan interpolasi
 ├── PoniRing.qml          # Cincin progres vektor (baterai & Pomodoro)
@@ -111,11 +114,12 @@ Dokumen ini merangkum daftar fitur lengkap, tech stack, integrasi sistem, dan st
 ├── PrayerPage.qml        # Tab Salat (tanggal Hijriah, countdown, 7 kota, uji Azan Mekkah 5 waktu)
 ├── NotesPage.qml         # Tab Catatan auto-save + dialog konfirmasi hapus
 ├── SystemPage.qml        # Tab Sistem (4 KPI + Wi-Fi + IP + jaringan + perangkat)
-├── SettingsPage.qml      # Tab Setelan v0.3.1 (Tampilan & Perilaku)
+├── SettingsPage.qml      # Tab Setelan v0.4.0 (Tampilan & Perilaku)
+├── test_activities.py    # Test state & pengaturan (python3 -B test_activities.py)
 ├── qmldir                # Registrasi singleton PoniTheme
 ├── audio/                # 5 file Ogg Vorbis Azan Mekkah (subuh, zuhur, asar, magrib, isya)
 ├── icons/                # Ikon SVG Lucide
 ├── art/                  # Ilustrasi SVG (mosque.svg)
-├── docs/                 # Preview screenshot v0.3.1 & dokumentasi
+├── docs/                 # Preview screenshot v0.4.0 & dokumentasi
 └── alarm-clock-elapsed.oga
 ```

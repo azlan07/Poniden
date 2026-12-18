@@ -30,7 +30,11 @@ Window {
     Binding { target: PoniTheme; property: "fontMono"; value: island.fontMono }
 
     title: brand
-    color: "transparent"
+    // The software renderer leaves faded pixels behind when the notch shrinks. A new clear colour
+    // (still fully transparent) makes it repaint the whole surface once.
+    property bool repaintFlip: false
+    color: repaintFlip ? "#00000001" : "#00000000"
+    Timer { id: repaint; interval: PoniTheme.durationEnter + 80; onTriggered: island.repaintFlip = !island.repaintFlip }
     palette.window: PoniTheme.bg
     palette.windowText: PoniTheme.text
     palette.base: PoniTheme.card
@@ -40,23 +44,49 @@ Window {
     palette.buttonText: PoniTheme.text
     palette.mid: PoniTheme.cardHover
     palette.highlight: PoniTheme.accent
-    palette.highlightedText: PoniTheme.onAccent
+    palette.highlightedText: PoniTheme.accentText
 
     flags: Qt.FramelessWindowHint
-    width: 780
-    height: 368
-    visible: ready && (alerting || !(activity.hideFullscreen && fullscreenDetected))
+    // Keep the surface as small as what it shows: a screen-sized one costs ~20 MB of buffers.
+    // It only covers the screen while the bubble is being dragged.
+    width: !floating ? 780 : dragging ? screen.width : expanded ? 780 : bubbleSize
+    height: !floating ? 368 : dragging ? screen.height : expanded ? 368 : bubbleSize
+    visible: ready && (alerting || !(activity.fullscreenMode === 1 && fullscreenDetected))
 
-    LayerShell.Window.anchors: LayerShell.Window.AnchorTop
-    LayerShell.Window.layer: alerting ? LayerShell.Window.LayerOverlay : LayerShell.Window.LayerTop
+    LayerShell.Window.anchors: !floating ? LayerShell.Window.AnchorTop
+        : dragging ? LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom
+            | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
+        : LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft
+    LayerShell.Window.margins.left: surfaceX
+    LayerShell.Window.margins.top: surfaceY
+    // KWin stacks fullscreen windows above LayerTop.
+    LayerShell.Window.layer: alerting || fullscreenDetected ? LayerShell.Window.LayerOverlay : LayerShell.Window.LayerTop
     LayerShell.Window.exclusionZone: -1
-    LayerShell.Window.keyboardInteractivity: expanded
+    LayerShell.Window.keyboardInteractivity: expanded || alerting
         ? LayerShell.Window.KeyboardInteractivityOnDemand
         : LayerShell.Window.KeyboardInteractivityNone
 
     property bool ready: false
     property bool pinned: false
     property bool fullscreenDetected: false
+    readonly property bool floating: !alerting
+        && (!!activity.bubbleMode || (activity.fullscreenMode === 2 && fullscreenDetected))
+    // Bubble centre; negative means "not placed yet" (right edge, middle).
+    property real bubbleX: activity.bubbleX ?? -1
+    property real bubbleY: activity.bubbleY ?? -1
+    property bool dragging: false
+    readonly property int bubbleSize: 44
+    // Bubble centre in screen coordinates, clamped so it can never be lost off screen.
+    readonly property real centerX: bubbleX < 0 ? screen.width - 40
+        : Math.max(bubbleSize / 2, Math.min(screen.width - bubbleSize / 2, bubbleX))
+    readonly property real centerY: bubbleY < 0 ? screen.height / 2
+        : Math.max(bubbleSize / 2, Math.min(screen.height - bubbleSize / 2, bubbleY))
+    readonly property int surfaceX: !floating || dragging ? 0
+        : expanded ? Math.max(0, Math.min(screen.width - 780, centerX - 390))
+        : centerX - bubbleSize / 2
+    readonly property int surfaceY: !floating || dragging ? 0
+        : expanded ? Math.max(0, Math.min(screen.height - 368, centerY - bubbleSize / 2))
+        : centerY - bubbleSize / 2
     property string alertTitle: ""
     property string alertMessage: ""
     readonly property bool alerting: alertTitle.length > 0
@@ -67,7 +97,7 @@ Window {
     readonly property var activity: service.view
     readonly property var pages: [
         { label: "Widgets", shortLabel: "Beranda", icon: "house", width: 680 },
-        { label: "Media", shortLabel: "Media", icon: "audio-lines", width: 560 },
+        { label: "Media", shortLabel: "Media", icon: "audio-lines", width: 600 },
         { label: "Fokus", shortLabel: "Fokus", icon: "timer", width: 680 },
         { label: "Shelf", shortLabel: "Shelf", icon: "folder-open", width: 680 },
         { label: "TodoList", shortLabel: "To-do", icon: "list-todo", width: 740 },
@@ -87,14 +117,14 @@ Window {
         : batteryProgress <= 0.4 ? PoniTheme.amber
         : PoniTheme.emerald
     readonly property real earScale: expanded ? 1.0 : (compact || alerting ? 0.8 : 0.7)
-    readonly property bool idleFace: visible && !alerting && !compact && !expanded && !liveStatus && !dropping
+    readonly property bool idleFace: visible && !floating && !alerting && !compact && !expanded && !liveStatus && !dropping
     readonly property string liveLabel: activity.running ? "Fokus" : activity.nextTask ? "To-do" : ""
     readonly property string liveStatus: activity.running ? elapsed(activity.remaining * 1000000)
         : activity.nextTask ? elapsed(activity.nextTask * 1000000) : ""
     readonly property bool dropping: fileDrop.containsDrag
     readonly property bool expanded: pinned && !alerting
     readonly property bool showClock: visible && (compact || expanded)
-    readonly property bool compact: !alerting && !expanded && hover.hovered
+    readonly property bool compact: !floating && !alerting && !expanded && hover.hovered
     readonly property var player: media.currentPlayer
     readonly property string track: player?.track || ""
     readonly property string artist: player?.artist || ""
@@ -105,11 +135,13 @@ Window {
     readonly property color resolvedOutlineColor: {
         if (alerting) return PoniTheme.crimson
         if (dropping) return PoniTheme.emerald
+        if (floating) return Qt.alpha(PoniTheme.muted, 0.7)
         return PoniTheme.shellBorder
     }
     readonly property real resolvedOutlineWidth: {
         if (dropping) return 2
         if (alerting) return 1.5
+        if (floating) return 1
         return PoniTheme.shellBorder === Qt.rgba(0, 0, 0, 0) ? 0 : PoniTheme.borderScale
     }
 
@@ -159,8 +191,12 @@ Window {
                 return
             }
         }
+        // The open popup may take focus from a maximized window; do not jump away mid-use.
+        if (expanded && activity.fullscreenMode === 2) return
         fullscreenDetected = false
     }
+
+    onExpandedChanged: { if (!expanded) Qt.callLater(updateFullscreen) }
 
     onCompactChanged: { if (compact) service.refreshBattery() }
     onActiveChanged: {
@@ -241,6 +277,7 @@ Window {
 
     // Left Concave Outer Fillet (scales proportionally with idle/compact/expanded height)
     Shape {
+        visible: !island.floating
         anchors.top: notch.top
         anchors.right: notch.left
         anchors.rightMargin: -1
@@ -264,6 +301,7 @@ Window {
 
     // Right Concave Outer Fillet (scales proportionally with idle/compact/expanded height)
     Shape {
+        visible: !island.floating
         anchors.top: notch.top
         anchors.left: notch.right
         anchors.leftMargin: -1
@@ -289,25 +327,36 @@ Window {
     Rectangle {
         id: notch
         objectName: "notch"
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: 0
+        onWidthChanged: repaint.restart()
+        onHeightChanged: repaint.restart()
+        // The popup must cover the bubble's spot, or the pointer is "outside" and it closes itself.
+        x: !island.floating ? (island.width - width) / 2
+            : island.dragging ? island.centerX - width / 2
+            : island.expanded ? Math.max(0, Math.min(island.width - width, island.centerX - island.surfaceX - width / 2))
+            : 0
+        y: island.floating && island.dragging ? island.centerY - height / 2 : 0
         width: island.alerting ? 460
             : island.expanded ? island.expandedWidth
+            : island.floating ? island.bubbleSize
             : island.compact ? (island.activity.smallNotch ? 244 : 280)
             : island.liveStatus || island.dropping ? (island.activity.smallNotch ? 228 : 264)
             : island.audioPlaying ? (island.activity.smallNotch ? 148 : 172)
             : (island.activity.smallNotch ? 112 : 136)
         height: island.alerting ? 72
             : island.expanded ? 348
+            : island.floating ? island.bubbleSize
             : island.compact ? 38
             : island.liveStatus || island.dropping ? 34
             : (island.activity.smallNotch ? 26 : 30)
         color: PoniTheme.bg
         bottomLeftRadius: island.expanded ? PoniTheme.radiusXl
             : island.alerting ? 22
+            : island.floating ? island.bubbleSize / 2
             : island.compact ? 18
             : 14
         bottomRightRadius: bottomLeftRadius
+        topLeftRadius: island.floating ? bottomLeftRadius : 0
+        topRightRadius: topLeftRadius
         antialiasing: true
         clip: true
 
@@ -316,14 +365,14 @@ Window {
             ColorAnimation { duration: 180; easing.type: Easing.OutCubic }
         }
         Behavior on width {
-            enabled: island.visible && island.animate
+            enabled: island.visible && island.animate && !island.floating
             NumberAnimation {
                 duration: island.expanded || island.alerting ? PoniTheme.durationEnter : PoniTheme.durationExit
                 easing.type: island.expanded || island.alerting ? Easing.OutCubic : Easing.InOutCubic
             }
         }
         Behavior on height {
-            enabled: island.visible && island.animate
+            enabled: island.visible && island.animate && !island.floating
             NumberAnimation {
                 duration: island.expanded || island.alerting ? PoniTheme.durationEnter : PoniTheme.durationExit
                 easing.type: island.expanded || island.alerting ? Easing.OutCubic : Easing.InOutCubic
@@ -338,8 +387,10 @@ Window {
         Rectangle {
             z: 99
             anchors.fill: parent
-            anchors.topMargin: -4
+            anchors.topMargin: island.floating ? 0 : -4
             color: "transparent"
+            topLeftRadius: notch.topLeftRadius
+            topRightRadius: notch.topRightRadius
             bottomLeftRadius: notch.bottomLeftRadius
             bottomRightRadius: notch.bottomRightRadius
             border.color: island.resolvedOutlineColor
@@ -356,7 +407,9 @@ Window {
             id: hover
             onHoveredChanged: {
                 if (hovered) leaveDelay.stop()
-                else if (island.expanded) leaveDelay.restart()
+                // Bubble popup: the surface grows under a still pointer, which Qt reports as a leave.
+                // It closes by click-away, Esc or its buttons instead.
+                else if (island.expanded && !island.floating) leaveDelay.restart()
             }
         }
 
@@ -406,7 +459,6 @@ Window {
                 objectName: "eyes"
                 visible: island.activity.showEyes
                 showEyes: island.activity.showEyes
-                playingAudio: false
                 styleIndex: island.activity.eyeStyle
                 sizeIndex: island.activity.eyeSize ?? 1
             }
@@ -495,7 +547,7 @@ Window {
             anchors.leftMargin: 18
             anchors.rightMargin: 18
             spacing: 10
-            visible: !island.alerting && !island.expanded && (island.dropping || (!island.compact && !!island.liveStatus))
+            visible: !island.floating && !island.alerting && !island.expanded && (island.dropping || (!island.compact && !!island.liveStatus))
 
             RowLayout {
                 visible: !island.dropping
@@ -549,13 +601,68 @@ Window {
         // Click collapsed/compact pill to expand
         MouseArea {
             anchors.fill: parent
-            enabled: !island.expanded && !island.alerting
+            enabled: !island.floating && !island.expanded && !island.alerting
             visible: enabled
             cursorShape: Qt.PointingHandCursor
             Accessible.role: Accessible.Button
             Accessible.name: "Buka panel " + island.brand
             Accessible.onPressAction: island.openHome()
             onClicked: island.openHome()
+        }
+
+        // ASSISTIVE BUBBLE: eyes only; drag to move, click to open the popup.
+        Item {
+            objectName: "bubble"
+            anchors.fill: parent
+            visible: island.floating && !island.expanded
+
+            PoniEyes {
+                anchors.centerIn: parent
+                showEyes: true
+                styleIndex: island.activity.eyeStyle
+                sizeIndex: island.activity.eyeSize ?? 1
+                scale: Math.min(1.25, 40 / Math.max(1, width))
+            }
+            Rectangle {
+                visible: island.liveStatus !== ""
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 4
+                width: 5; height: 5; radius: 2.5
+                color: PoniTheme.amber
+            }
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: pressed ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                Accessible.role: Accessible.Button
+                Accessible.name: "Buka panel " + island.brand
+                Accessible.onPressAction: island.openHome()
+                property point grab
+                property bool dragged: false
+                function drop() {
+                    if (island.dragging)
+                        island.service.setBubblePosition(Math.round(island.centerX), Math.round(island.centerY))
+                    island.dragging = false
+                }
+                onPressed: mouse => { grab = Qt.point(mouse.x, mouse.y); dragged = false }
+                onPositionChanged: mouse => {
+                    if (!dragged) {
+                        if (Math.abs(mouse.x - grab.x) + Math.abs(mouse.y - grab.y) < Qt.styleHints.startDragDistance)
+                            return
+                        dragged = true
+                        island.dragging = true
+                    }
+                    // Until the screen-sized surface is configured, coordinates are still bubble-local.
+                    if (island.contentItem.width < island.screen.width)
+                        return
+                    const at = mapToItem(null, mouse.x, mouse.y)
+                    island.bubbleX = at.x - grab.x + island.bubbleSize / 2
+                    island.bubbleY = at.y - grab.y + island.bubbleSize / 2
+                }
+                onReleased: drop()
+                onCanceled: drop()
+                onClicked: { if (!dragged) island.openHome() }
+            }
         }
 
         // STATE 4: ALERT OVERLAY (Workroom 02 — Crimson LayerOverlay + Tutup (Esc))
@@ -766,6 +873,24 @@ Window {
                     }
 
                     PoniButton {
+                        objectName: "bubbleButton"
+                        variant: "ghost"
+                        circular: true
+                        implicitHeight: 28
+                        iconSize: 15
+                        icon.source: "icons/bubble.svg"
+                        highlighted: !!island.activity.bubbleMode
+                        ToolTip.visible: hovered
+                        ToolTip.text: island.activity.bubbleMode ? "Kembali ke notch" : "Jadikan bubble"
+                        Accessible.name: "Mode bubble"
+                        onClicked: {
+                            const enable = !island.activity.bubbleMode
+                            island.pinned = false
+                            island.service.setBubbleMode(enable)
+                        }
+                    }
+
+                    PoniButton {
                         objectName: "settingsButton"
                         variant: "ghost"
                         circular: true
@@ -896,7 +1021,8 @@ Window {
                         readonly property bool selected: island.expanded && island.visible && island.page === index
                         property bool visited: false
                         active: selected || (visited && (modelData === focusPage || modelData === shelfPage
-                            || modelData === todoPage || modelData === prayerPage || modelData === notesPage))
+                            || modelData === todoPage || modelData === prayerPage || modelData === notesPage
+                            || modelData === settingsPage))
                         onSelectedChanged: { if (selected) visited = true }
                         sourceComponent: modelData
 

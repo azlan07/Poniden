@@ -39,7 +39,7 @@ Switch {
             width: control.down ? 18 : 16
             height: 16
             radius: 8
-            color: control.checked ? PoniTheme.onAccent : (control.enabled ? PoniTheme.text : PoniTheme.muted)
+            color: control.checked ? PoniTheme.accentText : (control.enabled ? PoniTheme.text : PoniTheme.muted)
 
             Behavior on x {
                 enabled: PoniTheme.motionEnabled

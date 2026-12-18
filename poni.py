@@ -4,6 +4,7 @@ from collections import deque
 from pathlib import Path
 
 from PySide6.QtCore import QLockFile, QProcess, QSettings, QStandardPaths, QTimer, QUrl, Qt
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtGui import QColor, QFontDatabase, QIcon, QPalette, QPainter, QPainterPath, QPixmap, QRegion
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickItem
@@ -36,6 +37,14 @@ instance_lock = QLockFile(str(profile / "poniden.lock"))
 instance_lock.setStaleLockTime(0)
 if not instance_lock.tryLock(0):
     if instance_lock.error() == QLockFile.LockError.LockFailedError:
+        if "--toggle-bubble" in sys.argv:
+            client = QLocalSocket()
+            client.connectToServer(str(profile / "poniden.sock"))
+            if client.waitForConnected(1000):
+                client.write(b"toggle-bubble")
+                client.waitForBytesWritten(1000)
+                raise SystemExit(0)
+            raise SystemExit("Poniden yang berjalan tidak menjawab; mulai ulang Poniden.")
         print("Poniden sudah berjalan untuk profil ini.", file=sys.stderr)
         raise SystemExit(0)
     raise SystemExit("Poniden tidak bisa mengunci profil pengaturan.")
@@ -74,28 +83,31 @@ notch = window.findChild(QQuickItem, "notch")
 
 
 def update_input_region():
-    # Keep pointer events confined to the visible obsidian notch capsule inside the fixed Wayland window.
-    left = (window.width() - notch.width()) / 2
+    # Keep pointer events confined to the visible capsule or bubble inside the Wayland window.
+    left = notch.x()
     right = left + notch.width()
-    bottom = notch.height()
+    bottom = notch.y() + notch.height()
     radius = notch.property("bottomLeftRadius")
     diameter = 2 * radius
 
     outline = QPainterPath()
-    outline.moveTo(left, 0)
-    outline.lineTo(right, 0)
-    outline.arcTo(right - diameter, bottom - diameter, diameter, diameter, 0, -90)
-    outline.arcTo(left, bottom - diameter, diameter, diameter, 270, -90)
-    outline.closeSubpath()
+    if window.property("floating"):
+        outline.addRoundedRect(left, notch.y(), notch.width(), notch.height(), radius, radius)
+    else:
+        outline.moveTo(left, 0)
+        outline.lineTo(right, 0)
+        outline.arcTo(right - diameter, bottom - diameter, diameter, diameter, 0, -90)
+        outline.arcTo(left, bottom - diameter, diameter, diameter, 270, -90)
+        outline.closeSubpath()
     window.setMask(QRegion(outline.toFillPolygon().toPolygon()))
 
 
 # Coalesce input mask updates at ~60fps (16ms) during smooth morph animations to stay ultra-light on Wayland.
 mask_update = QTimer(window, interval=16, singleShot=True)
 mask_update.timeout.connect(update_input_region)
-notch.widthChanged.connect(lambda: mask_update.start() if not mask_update.isActive() else None)
-notch.heightChanged.connect(lambda: mask_update.start() if not mask_update.isActive() else None)
-window.widthChanged.connect(lambda: mask_update.start() if not mask_update.isActive() else None)
+for changed in (notch.xChanged, notch.yChanged, notch.widthChanged, notch.heightChanged,
+                window.widthChanged, window.heightChanged, window.floatingChanged):
+    changed.connect(lambda: mask_update.start() if not mask_update.isActive() else None)
 update_input_region()
 
 pixmap = QPixmap(32, 32)
@@ -123,9 +135,20 @@ def open_panel():
 menu.addAction("Buka " + brand, open_panel)
 fullscreen = menu.addAction("Sembunyikan saat jendela penuh")
 fullscreen.setCheckable(True)
-fullscreen.setChecked(activities.view["hideFullscreen"])
-fullscreen.toggled.connect(activities.hideFullscreen)
-activities.changed.connect(lambda: fullscreen.setChecked(activities.view["hideFullscreen"]))
+bubble = menu.addAction("Mode bubble (assistive touch)")
+bubble.setCheckable(True)
+# "triggered" fires only on user clicks, so syncing the check marks cannot change settings.
+fullscreen.triggered.connect(lambda checked: activities.setFullscreenMode(1 if checked else 0))
+bubble.triggered.connect(activities.setBubbleMode)
+
+
+def sync_menu():
+    fullscreen.setChecked(activities.view["fullscreenMode"] == 1)
+    bubble.setChecked(activities.view["bubbleMode"])
+
+
+activities.changed.connect(sync_menu)
+sync_menu()
 autostart = menu.addAction("Jalankan saat masuk KDE")
 autostart.setCheckable(True)
 entry = config / "autostart" / "io.poni.desktop"
@@ -138,16 +161,20 @@ def write_autostart(content):
     os.replace(temporary, entry)
 
 
+def escaped_launcher():
+    """Path of poni.sh quoted for a desktop-entry Exec line."""
+    launcher = str(folder / "poni.sh").replace("%", "%%")
+    for char in ('\\', '"', '`', '$'):
+        launcher = launcher.replace(char, '\\' + char)
+    return launcher.replace('\\', '\\\\')
+
+
 def set_autostart(enabled):
     try:
         if enabled:
-            launcher = str(folder / "poni.sh").replace("%", "%%")
-            for char in ('\\', '"', '`', '$'):
-                launcher = launcher.replace(char, '\\' + char)
-            launcher = launcher.replace('\\', '\\\\')
             entry.parent.mkdir(parents=True, exist_ok=True)
             write_autostart(f'[Desktop Entry]\nType=Application\nName={brand}\n'
-                            f'Exec=/bin/sh "{launcher}"\nOnlyShowIn=KDE;\n')
+                            f'Exec=/bin/sh "{escaped_launcher()}"\nOnlyShowIn=KDE;\n')
         else:
             entry.unlink(missing_ok=True)
     except OSError as error:
@@ -158,6 +185,59 @@ def set_autostart(enabled):
 
 
 autostart.toggled.connect(set_autostart)
+def toggle_bubble():
+    window.setProperty("pinned", False)
+    activities.setBubbleMode(not activities.view["bubbleMode"])
+
+
+# The lock is ours, so a socket left behind by a crash is safe to remove.
+server = QLocalServer(app)
+server_path = str(profile / "poniden.sock")
+QLocalServer.removeServer(server_path)
+server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
+
+
+def accept_command():
+    client = server.nextPendingConnection()
+
+    def read():
+        if bytes(client.readAll()) == b"toggle-bubble":
+            toggle_bubble()
+        client.deleteLater()
+
+    client.readyRead.connect(read)
+
+
+server.newConnection.connect(accept_command)
+if not server.listen(server_path):
+    print(f"Shortcut bubble tidak aktif: {server.errorString()}", file=sys.stderr)
+
+# KDE registers global shortcuts declared by .desktop files (X-KDE-Shortcuts).
+SHORTCUT = "Meta+Alt+B"
+shortcut_entry = Path(QStandardPaths.writableLocation(
+    QStandardPaths.StandardLocation.ApplicationsLocation)) / "io.poniden.bubble.desktop"
+shortcut = menu.addAction(f"Shortcut bubble ({SHORTCUT})")
+shortcut.setCheckable(True)
+shortcut.setChecked(shortcut_entry.is_file())
+
+
+def set_shortcut(enabled):
+    try:
+        if enabled:
+            shortcut_entry.parent.mkdir(parents=True, exist_ok=True)
+            shortcut_entry.write_text(
+                "[Desktop Entry]\nType=Application\nName=Poniden: mode bubble\n"
+                f'Exec=/bin/sh "{escaped_launcher()}" --toggle-bubble\n'
+                f"NoDisplay=true\nStartupNotify=false\nX-KDE-Shortcuts={SHORTCUT}\n", encoding="utf-8")
+        else:
+            shortcut_entry.unlink(missing_ok=True)
+        QProcess.startDetached("kbuildsycoca6", [])
+    except OSError as error:
+        shortcut.setChecked(shortcut_entry.is_file())
+        tray.showMessage(brand, str(error))
+
+
+shortcut.triggered.connect(set_shortcut)
 menu.addSeparator()
 menu.addAction("Keluar", app.quit)
 tray.setContextMenu(menu)
@@ -178,10 +258,17 @@ sound.setProcessChannelMode(QProcess.ProcessChannelMode.ForwardedErrorChannel)
 alert_hold = QTimer(app, interval=8000, singleShot=True)
 
 
+current_alert = ""
+fallback = None
+
+
 def show_next_alert():
+    global current_alert, fallback
     if not pending_alerts or window.property("alerting") or sound.state() != QProcess.NotRunning:
         return
-    title, message = pending_alerts.popleft()
+    current_alert, message = pending_alerts.popleft()
+    preview, _, name = current_alert.partition(":")
+    title = f"Salat:{name}" if preview == "Pratinjau" else current_alert
     is_focus = title == "Fokus"
     prayer_name = title.split(":", 1)[1] if ":" in title else ""
     window.setProperty("alertMessage", message)
@@ -189,9 +276,25 @@ def show_next_alert():
     alert_hold.start()
     volume = activities.view["focusVolume" if is_focus else "prayerVolume"]
     audio_path = alert_sounds.get(title) or alert_sounds["Salat"]
+    fallback = None
+    custom = "" if is_focus else activities.adhanPath(prayer_name)
+    if custom and Path(custom).is_file():
+        fallback, audio_path = (volume, audio_path), Path(custom)
     if volume and audio_path.is_file():
-        sound.start("pw-play", ["--media-role", "Notification", "--volume",
-                                f"{volume / 100:.2f}", str(audio_path)])
+        play(volume, audio_path)
+
+
+def play(volume, audio_path):
+    sound.start("pw-play", ["--media-role", "Notification", "--volume",
+                            f"{volume / 100:.2f}", str(audio_path)])
+
+
+def sound_finished(code, status):
+    global fallback
+    # A custom adhan file that pw-play cannot decode must not leave the alert silent.
+    if fallback and code != 0 and status == QProcess.ExitStatus.NormalExit and window.property("alerting"):
+        (volume, default), fallback = fallback, None
+        play(volume, default)
 
 
 def finish_alert():
@@ -210,18 +313,34 @@ def dismiss_alert():
 
 
 def show_reminder(title, message):
-    if title in alert_sounds:
-        pending_alerts.append((title, message))
-        show_next_alert()
-    else:
+    preview = title.startswith("Pratinjau:")
+    if not preview and title not in alert_sounds:
         tray.showMessage(title, message)
+        return
+    # Previews never queue: a new preview or a real alert replaces them.
+    for alert in [a for a in pending_alerts if a[0].startswith("Pratinjau:")]:
+        pending_alerts.remove(alert)
+    pending_alerts.append((title, message))
+    if window.property("alerting") and current_alert.startswith("Pratinjau:"):
+        dismiss_alert()
+    else:
+        show_next_alert()
+
+
+def sound_failed(error):
+    if error == QProcess.ProcessError.FailedToStart:
+        print(f"pw-play gagal dijalankan: {sound.errorString()}", file=sys.stderr)
+        tray.showMessage(brand, "Suara tidak bisa diputar: pw-play gagal dijalankan.")
 
 
 alert_hold.timeout.connect(finish_alert)
 sound.stateChanged.connect(
     lambda state: QTimer.singleShot(0, finish_alert) if state == QProcess.NotRunning else None
 )
+sound.errorOccurred.connect(sound_failed)
+sound.finished.connect(sound_finished)
 window.dismissAlert.connect(dismiss_alert)
+app.aboutToQuit.connect(activities.flushNotes)
 activities.reminder.connect(show_reminder)
 tray.show()
 try:
@@ -235,6 +354,7 @@ except (OSError, UnicodeError) as error:
 
 window.setProperty("ready", True)
 result = app.exec()
+activities.flushNotes()
 pending_alerts.clear()
 if sound.state() != QProcess.NotRunning:
     sound.kill()

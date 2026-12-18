@@ -13,7 +13,7 @@ SpinBox {
     font.weight: Font.DemiBold
     palette.text: PoniTheme.text
     palette.highlight: PoniTheme.accent
-    palette.highlightedText: PoniTheme.onAccent
+    palette.highlightedText: PoniTheme.accentText
 
     background: Rectangle {
         radius: height / 2

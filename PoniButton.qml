@@ -42,7 +42,7 @@ Button {
         if (!button.enabled)
             return PoniTheme.subtle
         if (variant === "primary")
-            return PoniTheme.onAccent
+            return PoniTheme.accentText
         if (variant === "danger")
             return button.hovered || button.down ? "#FAFAFA" : PoniTheme.crimsonSoft
         if (variant === "ghost" && !isActive && !button.hovered)

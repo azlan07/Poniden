@@ -49,6 +49,56 @@ def prayer_times(day, city):
     )]
 
 
+STALE_SECONDS = 300
+INT_RANGES = {
+    "phase": (0, 2), "rounds": (0, 10**9), "focus_sessions": (0, 10**9),
+    "focus_minutes": (1, 120), "break_minutes": (1, 60),
+    "remaining": (0, 7200), "deadline": (0, 4_000_000_000),
+    "fullscreen_mode": (0, 2), "bubble_x": (-1, 100_000), "bubble_y": (-1, 100_000),
+}
+
+
+def sanitize(saved, defaults):
+    """Return (usable saved values, True if anything had to be dropped or repaired)."""
+    if not isinstance(saved, dict):
+        return {}, True
+    clean = {key: saved[key] for key in defaults if key in saved}
+    damaged = False
+    for key, value in list(clean.items()):
+        default = defaults[key]
+        if key in INT_RANGES:
+            low, high = INT_RANGES[key]
+            valid = type(value) is int and low <= value <= high
+        elif key == "city":
+            valid = isinstance(value, str) and value in CITIES
+        else:
+            valid = type(value) is type(default)
+        if not valid:
+            del clean[key]
+            damaged = True
+    if "tasks" in clean:
+        tasks = []
+        for task in clean["tasks"]:
+            if not isinstance(task, dict) or not isinstance(task.get("title"), str):
+                damaged = True
+                continue
+            due = task.get("due", 0)
+            fixed = {**task, "due": due if type(due) is int and 0 <= due < 4_000_000_000 else 0,
+                     "done": bool(task.get("done")), "notified": bool(task.get("notified"))}
+            damaged |= fixed != task
+            tasks.append(fixed)
+        clean["tasks"] = tasks
+    for key, valid_item in (
+        ("notes", lambda n: isinstance(n, dict) and isinstance(n.get("id"), str) and isinstance(n.get("text"), str)),
+        ("files", lambda path: isinstance(path, str)),
+    ):
+        if key in clean:
+            kept = [item for item in clean[key] if valid_item(item)]
+            damaged |= len(kept) != len(clean[key])
+            clean[key] = kept
+    return clean, damaged
+
+
 class Activities(QObject):
     changed = Signal()
     listsChanged = Signal()
@@ -63,25 +113,31 @@ class Activities(QObject):
             "remaining": 1500, "deadline": 0, "files": [], "tasks": [], "notes": [],
             "focus_day": "", "focus_sessions": 0,
             "city": "Jakarta", "prayer_alerts": False, "last_prayer": "",
-            "hide_fullscreen": True, "small_notch": False, "show_eyes": True,
+            "fullscreen_mode": 1, "bubble_mode": False, "bubble_x": -1, "bubble_y": -1,
+            "adhan_subuh": "", "adhan_other": "", "small_notch": False, "show_eyes": True,
             "show_battery": True, "animate_notch": True, "theme": 0,
             "home_layout": 0, "eye_style": 0, "eye_size": 1,
             "media_fx": 0, "focus_volume": 100, "prayer_volume": 100,
         }
+        raw = self.settings.value("data", "{}")
         try:
-            saved = json.loads(self.settings.value("data", "{}"))
-            if isinstance(saved, dict):
-                for key in self.state:
-                    if key in saved:
-                        self.state[key] = saved[key]
+            saved = json.loads(raw)
         except (TypeError, ValueError):
-            pass
+            saved = None
+        if isinstance(saved, dict) and "hide_fullscreen" in saved:  # setting from 0.3.1
+            saved.setdefault("fullscreen_mode", 1 if saved["hide_fullscreen"] else 0)
+        clean, damaged = sanitize(saved, self.state)
+        self.state.update(clean)
+        if damaged:
+            # Keep the original so the next save cannot destroy it.
+            self.settings.setValue(f"backup-{int(time.time())}", raw)
+            self.settings.sync()
         for key in ("focus_volume", "prayer_volume"):
             value = self.state[key]
             if type(value) is not int or not 0 <= value <= 100:
                 self.state[key] = 100
         for key, limit, default in (
-            ("theme", 4, 0), ("eye_style", 4, 0),
+            ("theme", 4, 0), ("eye_style", 6, 0),
             ("home_layout", 3, 0), ("eye_size", 3, 1), ("media_fx", 3, 0),
         ):
             value = self.state[key]
@@ -93,6 +149,9 @@ class Activities(QObject):
         self.shelf_paths = ()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
+        self.note_timer = QTimer(self, interval=500, singleShot=True)
+        self.note_timer.timeout.connect(self.flushNotes)
+        self.notes_dirty = False
         self.refresh(check_reminders=False)
         QTimer.singleShot(0, self.refresh)
 
@@ -108,10 +167,25 @@ class Activities(QObject):
     def todoItems(self):
         return self.snapshot["tasks"]
 
-    def save(self):
+    def write(self):
+        self.note_timer.stop()
+        self.notes_dirty = False
         self.settings.setValue("data", json.dumps(self.state))
         self.settings.sync()
+
+    def save(self):
+        self.write()
         self.refresh()
+
+    @Slot()
+    def flushNotes(self):
+        if self.notes_dirty:
+            self.write()
+            self.notesChanged.emit()
+
+    @Slot(str, result=str)
+    def noteText(self, note_id):
+        return next((note["text"] for note in self.state["notes"] if note["id"] == note_id), "")
 
     def advance(self, completed=False):
         s = self.state
@@ -140,6 +214,13 @@ class Activities(QObject):
         s = self.state
         now = int(time.time())
         alerts = []
+        if check_reminders and s["deadline"] and now - s["deadline"] > STALE_SECONDS:
+            # Expired long ago (app closed or suspended): no alarm, no session counted.
+            if s["phase"]:
+                self.advance()
+            else:
+                s["deadline"], s["remaining"] = 0, self.phase_seconds()
+            self.write()
         if check_reminders and s["deadline"] and now >= s["deadline"]:
             was_focus = s["phase"] == 0
             self.advance(completed=True)
@@ -263,7 +344,9 @@ class Activities(QObject):
             "battery": battery_label,
             "batteryPercent": battery_pct,
             "batteryCharging": battery_charging,
-            "hideFullscreen": s["hide_fullscreen"],
+            "fullscreenMode": s["fullscreen_mode"], "bubbleMode": s["bubble_mode"],
+            "bubbleX": s["bubble_x"], "bubbleY": s["bubble_y"],
+            "adhanSubuh": Path(s["adhan_subuh"]).name, "adhanOther": Path(s["adhan_other"]).name,
             "smallNotch": s["small_notch"], "showEyes": s["show_eyes"],
             "showBattery": s["show_battery"], "animateNotch": s["animate_notch"],
             "theme": s["theme"] if s["theme"] in range(4) else 0,
@@ -277,8 +360,7 @@ class Activities(QObject):
             if lists_changed:
                 self.listsChanged.emit()
         if alerts:
-            self.settings.setValue("data", json.dumps(s))
-            self.settings.sync()
+            self.write()
             for title, message in alerts:
                 self.reminder.emit(title, message)
 
@@ -292,17 +374,14 @@ class Activities(QObject):
             except OSError:
                 return ""
 
-        batteries = [p for p in supplies.glob("*") if read(p / "type") == "Battery"]
+        batteries = [p for p in supplies.glob("*") if read(p / "type") == "Battery"
+                     and read(p / "scope") != "Device"]  # skip mouse/headset batteries
         levels = [int(level) for p in batteries if (level := read(p / "capacity")).isdigit()]
         if not levels:
             return "", -1, False
         pct = max(0, min(100, round(sum(levels) / len(levels))))
         ac = any(read(p / "online") == "1" for p in supplies.glob("*"))
         return f"{'⚡ ' if ac else ''}{pct}%", pct, ac
-
-    @staticmethod
-    def battery():
-        return Activities.battery_info()[0]
 
     @Slot(str)
     def focusAction(self, action):
@@ -398,8 +477,10 @@ class Activities(QObject):
             if note["id"] == note_id and note["text"] != text:
                 note["text"] = text
                 notes.insert(0, notes.pop(i))
-                self.save()
-                self.notesChanged.emit()
+                # Debounced: at most one disk write and list rebuild per 500 ms of typing.
+                self.notes_dirty = True
+                if not self.note_timer.isActive():
+                    self.note_timer.start()
                 break
 
     @Slot(str)
@@ -417,7 +498,7 @@ class Activities(QObject):
     @Slot(str)
     def previewPrayer(self, name):
         if name in {"Subuh", "Zuhur", "Asar", "Magrib", "Isya"}:
-            self.reminder.emit(f"Salat:{name}", f"Pratinjau Azan {name} Masjidil Haram, Mekkah.")
+            self.reminder.emit(f"Pratinjau:{name}", f"Pratinjau Azan {name} Masjidil Haram, Mekkah.")
 
     @Slot(str, int)
     def setAlertVolume(self, kind, percent):
@@ -427,11 +508,38 @@ class Activities(QObject):
                 self.state[key] = percent
                 self.save()
 
-    @Slot(bool)
-    def hideFullscreen(self, enabled):
-        if self.state["hide_fullscreen"] != enabled:
-            self.state["hide_fullscreen"] = enabled
+    def change(self, **values):
+        if any(self.state[key] != value for key, value in values.items()):
+            self.state.update(values)
             self.save()
+
+    @Slot(int)
+    def setFullscreenMode(self, mode):
+        """0 = stay visible, 1 = hide, 2 = turn into a floating bubble."""
+        if 0 <= mode <= 2:
+            self.change(fullscreen_mode=mode)
+
+    @Slot(bool)
+    def setBubbleMode(self, enabled):
+        self.change(bubble_mode=enabled)
+
+    @Slot(int, int)
+    def setBubblePosition(self, x, y):
+        self.change(bubble_x=max(0, min(100_000, x)), bubble_y=max(0, min(100_000, y)))
+
+    @Slot(str, str, result=bool)
+    def setAdhan(self, kind, url):
+        """kind is "subuh" or "other"; an empty url restores the bundled recording."""
+        if kind not in ("subuh", "other"):
+            return False
+        path = self.local_file(url) if url else None
+        if url and not (path and path.is_file()):
+            return False
+        self.change(**{f"adhan_{kind}": str(path) if path else ""})
+        return True
+
+    def adhanPath(self, prayer):
+        return self.state["adhan_subuh" if prayer == "Subuh" else "adhan_other"]
 
     @Slot(str, bool)
     def setAppearance(self, option, enabled):
@@ -447,7 +555,7 @@ class Activities(QObject):
 
     @Slot(str, int)
     def setDisplayModel(self, option, index):
-        limits = {"home_layout": 3, "eye_style": 4, "eye_size": 3, "media_fx": 3}
+        limits = {"home_layout": 3, "eye_style": 6, "eye_size": 3, "media_fx": 3}
         if option in limits and index in range(limits[option]) and self.state[option] != index:
             self.state[option] = index
             self.save()

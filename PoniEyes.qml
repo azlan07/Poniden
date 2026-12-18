@@ -10,7 +10,6 @@ import QtQuick.Shapes
 Item {
     id: eyes
     property bool showEyes: true
-    property bool playingAudio: false
     property int styleIndex: 0
     property int sizeIndex: 1 // 0 = Kecil, 1 = Normal, 2 = Besar
 
@@ -18,9 +17,20 @@ Item {
     readonly property bool skyStyle: styleIndex === 1
     readonly property bool catStyle: styleIndex === 2
     readonly property bool wildStyle: styleIndex === 3
+    readonly property bool rippleStyle: styleIndex === 4
+    readonly property bool spiralStyle: styleIndex === 5
+    // Archimedean spiral around (8, 9), drawn once for the Pusaran iris.
+    readonly property string spiralPath: {
+        let path = "M 8 9"
+        for (let i = 1; i <= 40; ++i) {
+            const angle = i * Math.PI / 10, radius = i * 0.13
+            path += " L " + (8 + radius * Math.cos(angle)).toFixed(2) + " " + (9 + radius * Math.sin(angle)).toFixed(2)
+        }
+        return path
+    }
     readonly property real sizeScale: sizeIndex === 0 ? 0.85 : sizeIndex === 2 ? 1.18 : 1.0
     readonly property int faceWidth: catStyle ? 48 : wildStyle ? 40 : 32
-    width: (showEyes ? faceWidth : 0) + (playingAudio ? (showEyes ? 24 : 16) : 0)
+    width: showEyes ? faceWidth : 0
     height: 18
     property real opening: 1
     property real gaze: 0
@@ -105,7 +115,7 @@ Item {
 
                 // Style 0: NotchOS White Pills | Style 1: Biasa Sky Round | Style 2: Kucing White Oval
                 Rectangle {
-                    visible: !eyes.wildStyle
+                    visible: !eyes.wildStyle && !eyes.rippleStyle && !eyes.spiralStyle
                     anchors.centerIn: parent
                     width: eyes.notchStyle ? 8.5 : eyes.catStyle ? 6.5 : 9.5
                     height: eyes.notchStyle ? 12 : eyes.catStyle ? 12 : 9.5
@@ -116,6 +126,46 @@ Item {
                     Behavior on width { enabled: PoniTheme.motionEnabled; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
                     Behavior on height { enabled: PoniTheme.motionEnabled; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
                     Behavior on color { enabled: PoniTheme.motionEnabled; ColorAnimation { duration: 160 } }
+                }
+
+                // Style 4: Riak (aqua water ripples) | Style 5: Pusaran (red iris with a spiral)
+                Loader {
+                    active: eyes.rippleStyle || eyes.spiralStyle
+                    anchors.fill: parent
+                    sourceComponent: Item {
+                        Rectangle {
+                            x: 1; y: 2; width: 14; height: 14; radius: 7
+                            color: eyes.rippleStyle ? "#5EEAD4" : "#E11D48"
+                        }
+                        Repeater {
+                            model: eyes.rippleStyle ? [8.5] : []
+                            delegate: Rectangle {
+                                required property int modelData
+                                x: 8 - width / 2; y: 9 - height / 2
+                                width: modelData; height: modelData; radius: modelData / 2
+                                color: "transparent"
+                                border.width: 1.5
+                                border.color: "#0F3D3A"
+                            }
+                        }
+                        Rectangle {
+                            visible: eyes.rippleStyle
+                            x: 6.5; y: 7.5; width: 3; height: 3; radius: 1.5
+                            color: "#0F3D3A"
+                        }
+                        Shape {
+                            anchors.fill: parent
+                            visible: eyes.spiralStyle
+                            preferredRendererType: Shape.CurveRenderer
+                            ShapePath {
+                                fillColor: "transparent"
+                                strokeColor: "#18060A"
+                                strokeWidth: 1.4
+                                capStyle: ShapePath.RoundCap
+                                PathSvg { path: eyes.spiralPath }
+                            }
+                        }
+                    }
                 }
 
                 // Style 3: Hewan Buas (Sharp amber/gold + vertical dark slit pupil)
@@ -187,16 +237,6 @@ Item {
                 }
             }
         }
-    }
-
-    PoniWave {
-        objectName: "audioIndicator"
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        visible: eyes.playingAudio
-        playing: eyes.playingAudio
-        barHeight: 12
-        activeColor: eyes.skyStyle ? PoniTheme.sky : PoniTheme.text
     }
 
     Timer {

@@ -190,7 +190,7 @@ Item {
                                             id: fxTxt
                                             text: fxBtn.modelData
                                             color: fxBtn.active
-                                                ? (fxBtn.index === 1 ? PoniTheme.emeraldBright : PoniTheme.skySoft)
+                                                ? (fxBtn.index === 1 ? PoniTheme.emeraldBright : PoniTheme.isLight ? PoniTheme.sky : PoniTheme.skySoft)
                                                 : fxBtn.hovered ? PoniTheme.text : PoniTheme.muted
                                             font.family: PoniTheme.fontBody
                                             font.pixelSize: 10
@@ -207,6 +207,7 @@ Item {
                     Text {
                         Layout.fillWidth: true
                         elide: Text.ElideRight
+                        textFormat: Text.PlainText
                         text: mediaView.track || "Belum ada musik"
                         color: PoniTheme.text
                         font.family: PoniTheme.fontDisplay
@@ -217,6 +218,7 @@ Item {
                     Text {
                         Layout.fillWidth: true
                         elide: Text.ElideRight
+                        textFormat: Text.PlainText
                         text: mediaView.artist || (mediaView.track ? "Pemutar media aktif" : "Putar lagu di aplikasi media untuk mulai")
                         color: PoniTheme.muted
                         font.family: PoniTheme.fontBody

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Dialogs
 import QtQuick.Layouts
 
 ColumnLayout {
@@ -9,7 +10,7 @@ ColumnLayout {
     readonly property var preferences: service.view
     spacing: 10
 
-    // TOP SUB-BAR (Segmented Tampilan | Perilaku + Poniden v0.3.1)
+    // TOP SUB-BAR (Segmented Tampilan | Perilaku + Poniden v0.4.0)
     RowLayout {
         Layout.fillWidth: true
         spacing: 10
@@ -28,7 +29,7 @@ ColumnLayout {
                 spacing: 3
 
                 Repeater {
-                    model: ["Tampilan", "Perilaku"]
+                    model: ["Tampilan", "Perilaku", "Suara"]
                     delegate: Button {
                         id: secBtn
                         required property string modelData
@@ -66,7 +67,7 @@ ColumnLayout {
 
         Text {
             objectName: "versionLabel"
-            text: "Poniden v0.3.1"
+            text: "Poniden v0.4.0"
             color: PoniTheme.emerald
             font.family: PoniTheme.fontMono
             font.pixelSize: 11
@@ -147,14 +148,14 @@ ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 4
                             Repeater {
-                                model: ["NotchOS", "Biasa", "Kucing", "Buas"]
+                                model: ["NotchOS", "Biasa", "Kucing", "Buas", "Riak", "Pusaran"]
                                 delegate: PoniButton {
                                     required property string modelData
                                     required property int index
                                     Layout.fillWidth: true
                                     implicitHeight: 27
-                                    leftPadding: 6; rightPadding: 6
-                                    font.pixelSize: 11
+                                    leftPadding: 3; rightPadding: 3
+                                    font.pixelSize: 10
                                     text: modelData
                                     variant: page.preferences.eyeStyle === index ? "primary" : "subtle"
                                     onClicked: page.service.setDisplayModel("eye_style", index)
@@ -220,7 +221,6 @@ ColumnLayout {
                             id: previewEyes
                             anchors.centerIn: parent
                             showEyes: page.preferences.showEyes
-                            playingAudio: false
                             styleIndex: page.preferences.eyeStyle
                             sizeIndex: page.preferences.eyeSize ?? 1
                         }
@@ -238,7 +238,7 @@ ColumnLayout {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: page.preferences.showEyes
                             text: "Klik untuk kedip"
-                            color: PoniTheme.subtle
+                            color: PoniTheme.muted
                             font.family: PoniTheme.fontBody
                             font.pixelSize: 10
                             opacity: previewArea.containsMouse ? 1 : 0.5
@@ -355,9 +355,9 @@ ColumnLayout {
 
                     PoniToggle {
                         Layout.fillWidth: true
-                        text: "Sembunyikan saat fullscreen"
-                        checked: page.preferences.hideFullscreen
-                        onToggled: page.service.hideFullscreen(checked)
+                        text: "Mode bubble (assistive touch)"
+                        checked: page.preferences.bubbleMode
+                        onToggled: page.service.setBubbleMode(checked)
                     }
                     PoniToggle {
                         Layout.fillWidth: true
@@ -385,12 +385,125 @@ ColumnLayout {
                     }
                 }
 
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Text {
+                        Layout.fillWidth: true
+                        text: "Saat aplikasi layar penuh"
+                        color: PoniTheme.text
+                        font.family: PoniTheme.fontBody
+                        font.pixelSize: 12
+                    }
+                    Repeater {
+                        model: ["Tetap tampil", "Sembunyi", "Jadi bubble"]
+                        delegate: PoniButton {
+                            required property string modelData
+                            required property int index
+                            objectName: "fullscreenMode"
+                            implicitHeight: 27
+                            font.pixelSize: 11
+                            text: modelData
+                            variant: page.preferences.fullscreenMode === index ? "primary" : "subtle"
+                            onClicked: page.service.setFullscreenMode(index)
+                        }
+                    }
+                }
+
                 Item { Layout.fillHeight: true }
 
                 Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: PoniTheme.ghostBorder }
 
                 Text {
                     text: "Animasi otomatis menghormati preferensi Qt ReducedMotion & KDE AnimationDurationFactor."
+                    color: PoniTheme.muted
+                    font.family: PoniTheme.fontBody
+                    font.pixelSize: 11
+                }
+            }
+        }
+
+        // SECTION 2: SUARA AZAN
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            radius: PoniTheme.radiusMd
+            color: PoniTheme.card
+            border.width: 1
+            border.color: PoniTheme.ghostBorder
+
+            FileDialog {
+                id: adhanChooser
+                property string kind: "subuh"
+                title: "Pilih file suara azan"
+                nameFilters: ["Audio (*.oga *.ogg *.opus *.mp3 *.wav *.flac)"]
+                onAccepted: page.service.setAdhan(kind, selectedFile.toString())
+            }
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 14
+                spacing: 10
+
+                Repeater {
+                    model: [
+                        { kind: "subuh", label: "Azan Subuh", test: "Subuh" },
+                        { kind: "other", label: "Zuhur · Asar · Magrib · Isya", test: "Zuhur" }
+                    ]
+                    delegate: RowLayout {
+                        id: sourceRow
+                        required property var modelData
+                        readonly property string file: (modelData.kind === "subuh"
+                            ? page.preferences.adhanSubuh : page.preferences.adhanOther) || ""
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+                            Text {
+                                text: sourceRow.modelData.label
+                                color: PoniTheme.text
+                                font.family: PoniTheme.fontBody
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: sourceRow.file || "Bawaan: Masjidil Haram, Mekkah"
+                                textFormat: Text.PlainText
+                                elide: Text.ElideMiddle
+                                color: PoniTheme.muted
+                                font.family: PoniTheme.fontBody
+                                font.pixelSize: 11
+                            }
+                        }
+                        PoniButton {
+                            text: "Pilih file"
+                            implicitHeight: 27
+                            onClicked: { adhanChooser.kind = sourceRow.modelData.kind; adhanChooser.open() }
+                        }
+                        PoniButton {
+                            text: "Bawaan"
+                            variant: "ghost"
+                            implicitHeight: 27
+                            enabled: sourceRow.file !== ""
+                            onClicked: page.service.setAdhan(sourceRow.modelData.kind, "")
+                        }
+                        PoniButton {
+                            text: "Uji"
+                            implicitHeight: 27
+                            onClicked: page.service.previewPrayer(sourceRow.modelData.test)
+                        }
+                    }
+                }
+
+                Item { Layout.fillHeight: true }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: "Volume diatur di tab Salat. File yang hilang atau gagal diputar diganti azan bawaan."
+                    wrapMode: Text.WordWrap
                     color: PoniTheme.muted
                     font.family: PoniTheme.fontBody
                     font.pixelSize: 11

@@ -1,12 +1,18 @@
-# Poniden by utidev
+# Poniden by utiedev
 
 Notch desktop bergaya Dynamic Island untuk **CachyOS dan KDE Plasma 6 di Wayland**. Hadir dengan desain kapsul obsidian **NotchOS** yang menempel mulus di tepi atas layar lewat *concave bezel fillets*, animasi mata idle, indikator baterai & audio real-time, serta 8 modul produktivitas yang ringan dan responsif.
 
-[Unduh rilis terbaru (v0.3.1)](https://github.com/azlan07/Poniden/releases/latest) · [Dokumentasi Fitur & Stack](docs/FITUR-DAN-STACK.md) · [Lisensi MIT](LICENSE)
+[Unduh rilis terbaru (v0.4.0)](https://github.com/azlan07/Poniden/releases/latest) · [Dokumentasi Fitur & Stack](docs/FITUR-DAN-STACK.md) · [Lisensi MIT](LICENSE)
 
 ## Preview
 
-![Beranda Widgets Poniden v0.3.1 dengan cuaca Open-Meteo, strip Minggu Ini, dan ringkasan perangkat](docs/preview-beranda.png)
+![Poniden: notch pintar untuk KDE Plasma 6, developed by utiedev](docs/promo-1.png)
+
+![Mode bubble, popup, dan 6 gaya mata Poniden](docs/promo-2.png)
+
+[▶ Video demo 30 detik](docs/promo.mp4)
+
+![Beranda Widgets Poniden v0.4.0 dengan cuaca Open-Meteo, strip Minggu Ini, dan ringkasan perangkat](docs/preview-beranda.png)
 
 <details>
 <summary>Lihat preview To-do & Kalender Hijriah, Salat 5 Waktu, Media FX, Sistem Wi-Fi/IP, dan Setelan</summary>
@@ -19,13 +25,17 @@ Notch desktop bergaya Dynamic Island untuk **CachyOS dan KDE Plasma 6 di Wayland
 
 ![Tab Sistem dengan 4 kartu KPI, informasi Wi-Fi, IP lokal, dan kecepatan jaringan](docs/preview-sistem.png)
 
-![Tab Setelan v0.3.1 dengan 4 gaya mata Stitch, ukuran mata, 3 layout Beranda, dan 4 tema](docs/preview-setelan.png)
+![Tab Setelan v0.4.0 dengan 6 gaya mata, ukuran mata, 3 layout Beranda, dan 4 tema](docs/preview-setelan.png)
 
 </details>
 
 ## Fitur
 
-- **Notch Interaktif & Compact:** Mode idle ramping (`30px`) dengan 4 gaya mata (*NotchOS, Biasa, Kucing, Buas*) dan 3 pilihan ukuran mata. Saat musik/audio menyala di mode idle, bulatan **indikator baterai** tampil di sisi kiri bersama mata di tengah dan 5-bar waveform di kanan. Arahkan kursor untuk melihat cincin baterai, jam tabular, dan waveform, atau klik untuk membuka panel penuh.
+- **Mode Bubble (assistive touch):** mata dalam satu bulatan yang bisa digeser ke mana saja; klik untuk membuka panel sebagai popup. Nyalakan/matikan lewat tombol bubble di header panel, menu tray, Setelan → Perilaku, atau shortcut global `Meta+Alt+B` (aktifkan sekali lewat menu tray → *Shortcut bubble*).
+- **Pilihan saat aplikasi penuh:** tetap tampil, sembunyi, atau otomatis jadi bubble.
+- **Sumber suara azan:** pilih file sendiri (oga, ogg, opus, mp3, wav, flac) terpisah untuk Subuh dan untuk waktu lainnya (Setelan → Suara).
+- **Mata baru:** *Riak* dan *Pusaran*, total 6 gaya.
+- **Notch Interaktif & Compact:** Mode idle ramping (`30px`) dengan 6 gaya mata (*NotchOS, Biasa, Kucing, Buas, Riak, Pusaran*) dan 3 pilihan ukuran mata. Saat musik/audio menyala di mode idle, bulatan **indikator baterai** tampil di sisi kiri bersama mata di tengah dan 5-bar waveform di kanan. Arahkan kursor untuk melihat cincin baterai, jam tabular, dan waveform, atau klik untuk membuka panel penuh.
 - **Beranda (Widgets):** Menampilkan kartu cuaca gradien biru langit (suhu saat ini + rentang High/Low dari [Open-Meteo](https://open-meteo.com/)), pencarian kota manual & deteksi perkiraan IP via [ipapi.co](https://ipapi.co/) hanya saat diklik, strip **Minggu Ini** dengan ringkasan tugas aktif, serta ringkasan perangkat. Tersedia 3 layout Beranda (*Ringkas*, *2 Kartu*, *Cuaca*).
 - **To-do & Kalender Hijriah ⇄ Masehi:** Layout 3 kolom dengan penghitung progres, tambah/edit/hapus tugas dan pengingat opsional, serta kalender interaktif 3 mode (**`M⇄H`** perbandingan Masehi & Hijriah, **`H`** kalender Hijriah penuh, dan **`M`** kalender Masehi). Klik tanggal mana pun untuk melihat perbandingan langsungnya.
 - **Salat & Azan Mekkah 5 Waktu:** Menghitung perkiraan jadwal offline (NOAA + sudut Indonesia) untuk 7 kota Indonesia dengan tampilan tanggal Hijriah hari ini, countdown waktu berikutnya, serta **5 file rekaman Azan Masjidil Haram, Mekkah terpisah** (*Subuh/Fajr, Zuhur, Asar, Magrib, Isya*). Klik kartu waktu salat untuk uji pratinjau audio, lengkap dengan slider volume azan 0–100%.
@@ -54,6 +64,6 @@ Untuk autostart, pilih **Jalankan saat masuk KDE** dari menu tray. Sebelum mengg
 
 ## Kredit dan lisensi
 
-Dikembangkan oleh **utidev**. Poniden tumbuh dari sesi prototyping dan percakapan dengan **GPT-6.1 Sol**, lalu bentuk, design system NotchOS, dan perilakunya disempurnakan lewat uji langsung di CachyOS.
+Dikembangkan oleh **utiedev**. Poniden tumbuh dari sesi prototyping dan percakapan dengan **GPT-6.1 Sol**, lalu bentuk, design system NotchOS, dan perilakunya disempurnakan lewat uji langsung di CachyOS.
 
 Kode Poniden tersedia dengan [Lisensi MIT](LICENSE). Rekaman alarm dan Azan Mekkah 5 waktu memiliki atribusi sumber di [Kredit audio](AUDIO.md). Ikon navigasi berasal dari [Lucide](https://lucide.dev/icons/) dan memakai [lisensi ikon](icons/LICENSE) tersendiri.
