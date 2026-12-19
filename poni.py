@@ -262,6 +262,8 @@ alert_sounds = {
     "Salat:Magrib": folder / "audio" / "azan-mekkah-magrib.oga",
     "Salat:Isya": folder / "audio" / "azan-mekkah-isya.oga",
     "Salat": folder / "audio" / "azan-mekkah-zuhur.oga",
+    "Baterai:lemah": Path("/usr/share/sounds/ocean/stereo/battery-low.oga"),
+    "Baterai:kritis": folder / "alarm-clock-elapsed.oga",
 }
 pending_alerts = deque()
 sound = QProcess(app)
@@ -278,13 +280,25 @@ def show_next_alert():
     if not pending_alerts or window.property("alerting") or sound.state() != QProcess.NotRunning:
         return
     current_alert, message = pending_alerts.popleft()
+    fallback = None
+    window.setProperty("alertWarning", current_alert == "Baterai:lemah")
+    if current_alert.startswith("Baterai:"):
+        critical = current_alert == "Baterai:kritis"
+        window.setProperty("alertMessage", message)
+        window.setProperty("alertTitle", "Baterai kritis" if critical else "Baterai lemah")
+        alert_hold.start(30000 if critical else 8000)
+        if alert_sounds[current_alert].is_file():
+            play(100, alert_sounds[current_alert])
+        else:
+            play(100, folder / "alarm-clock-elapsed.oga")
+        return
     preview, _, name = current_alert.partition(":")
     title = f"Salat:{name}" if preview == "Pratinjau" else current_alert
     is_focus = title == "Fokus"
     prayer_name = title.split(":", 1)[1] if ":" in title else ""
     window.setProperty("alertMessage", message)
     window.setProperty("alertTitle", "Pomodoro" if is_focus else (f"Azan {prayer_name}" if prayer_name else "Waktu salat"))
-    alert_hold.start()
+    alert_hold.start(8000)
     volume = activities.view["focusVolume" if is_focus else "prayerVolume"]
     audio_path = alert_sounds.get(title) or alert_sounds["Salat"]
     fallback = None
@@ -293,6 +307,14 @@ def show_next_alert():
         fallback, audio_path = (volume, audio_path), Path(custom)
     if volume and audio_path.is_file():
         play(volume, audio_path)
+
+
+def battery_plugged():
+    if activities.view["batteryCharging"]:
+        for alert in [a for a in pending_alerts if a[0].startswith("Baterai:")]:
+            pending_alerts.remove(alert)
+        if window.property("alerting") and current_alert.startswith("Baterai:"):
+            dismiss_alert()
 
 
 def play(volume, audio_path):
@@ -306,6 +328,10 @@ def sound_finished(code, status):
     if fallback and code != 0 and status == QProcess.ExitStatus.NormalExit and window.property("alerting"):
         (volume, default), fallback = fallback, None
         play(volume, default)
+    # The critical battery alarm repeats until closed, plugged in, or its 30 s are over.
+    elif (current_alert == "Baterai:kritis" and code == 0 and status == QProcess.ExitStatus.NormalExit
+          and window.property("alerting") and alert_hold.isActive()):
+        play(100, alert_sounds[current_alert])
 
 
 def finish_alert():
@@ -353,6 +379,7 @@ sound.finished.connect(sound_finished)
 window.dismissAlert.connect(dismiss_alert)
 app.aboutToQuit.connect(activities.flushNotes)
 activities.reminder.connect(show_reminder)
+activities.changed.connect(battery_plugged)
 tray.show()
 refresh_entry(entry, set_autostart)
 refresh_entry(shortcut_entry, set_shortcut)

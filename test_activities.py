@@ -156,6 +156,18 @@ class MarkTest(unittest.TestCase):
         self.assertEqual(self.alerts, [])
 
 
+class BatteryTest(unittest.TestCase):
+    def test_warns_once_per_level_and_resets_on_charger(self):
+        service = load({})
+        alerts = []
+        service.reminder.connect(lambda title, message: alerts.append(title))
+        for pct, charging in ((40, False), (15, False), (14, False), (10, False), (9, False),
+                              (9, True), (10, False), (-1, False)):
+            service.battery_info = lambda: ("", pct, charging)
+            service.refresh(refresh_battery=True)
+        self.assertEqual(alerts, ["Baterai:lemah", "Baterai:kritis", "Baterai:kritis"])
+
+
 def script(*names):
     engine = QJSEngine()
     engine.evaluate("var Hijri = this")

@@ -50,6 +50,7 @@ def prayer_times(day, city):
 
 
 STALE_SECONDS = 300
+BATTERY_LOW, BATTERY_CRITICAL = 15, 10  # percent
 MARK_KINDS = ("kegiatan", "acara")  # date range, or one day with a reminder
 REMIND_AT = "08:00"  # for events without their own time
 
@@ -169,6 +170,7 @@ class Activities(QObject):
                 self.state[key] = default
         self.snapshot = {}
         self.last_battery_read = float("-inf")
+        self.battery_warned = 0  # 1 = low, 2 = critical; reset by the charger
         self.last_shelf_read = float("-inf")
         self.shelf_paths = ()
         self.timer = QTimer(self)
@@ -315,6 +317,17 @@ class Activities(QObject):
             battery_label = self.snapshot["battery"]
             battery_pct = self.snapshot["batteryPercent"]
             battery_charging = self.snapshot["batteryCharging"]
+        if check_reminders:
+            level = 0
+            if not battery_charging and 0 <= battery_pct <= BATTERY_LOW:
+                level = 2 if battery_pct <= BATTERY_CRITICAL else 1
+            if level > self.battery_warned:
+                alerts.append((("Baterai:lemah", "Baterai:kritis")[level - 1],
+                               f"Sisa {battery_pct}%. {'Colok charger sekarang.' if level == 2 else 'Siapkan charger.'}"))
+                self.battery_warned = level
+            elif battery_charging or battery_pct > BATTERY_LOW:
+                self.battery_warned = 0
+
         next_task = min((task["due"] for task in s["tasks"]
                          if not task["done"] and 0 < task["due"] - now <= 3600), default=now)
         interval = 1000 if s["deadline"] or next_task > now else 15000

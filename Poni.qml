@@ -91,6 +91,8 @@ Window {
     property string alertTitle: ""
     property string alertMessage: ""
     readonly property bool alerting: alertTitle.length > 0
+    property bool alertWarning: false // yellow instead of red
+    readonly property color alertColor: !alertWarning ? PoniTheme.crimson : PoniTheme.isLight ? "#CA8A04" : "#FACC15"
     signal dismissAlert()
     property int page: 0
     property int previousPage: 0
@@ -135,7 +137,7 @@ Window {
     readonly property bool seekable: !!player?.canSeek && player.length > 0
 
     readonly property color resolvedOutlineColor: {
-        if (alerting) return PoniTheme.crimson
+        if (alerting) return alertColor
         if (dropping) return PoniTheme.emerald
         if (floating && !expanded) return dragging || bubbleArea.containsMouse ? PoniTheme.emerald : Qt.alpha(PoniTheme.muted, 0.7)
         if (floating) return Qt.alpha(PoniTheme.muted, 0.7)
@@ -690,7 +692,7 @@ Window {
             }
         }
 
-        // STATE 4: ALERT OVERLAY (Workroom 02 — Crimson LayerOverlay)
+        // STATE 4: ALERT OVERLAY (Workroom 02 — red or yellow LayerOverlay)
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: 20
@@ -703,16 +705,16 @@ Window {
                 Layout.preferredWidth: 34
                 Layout.preferredHeight: 34
                 radius: 17
-                color: PoniTheme.crimsonTint
+                color: Qt.alpha(island.alertColor, 0.18)
                 border.width: 1
-                border.color: PoniTheme.crimson
+                border.color: island.alertColor
 
                 PoniRing {
                     anchors.centerIn: parent
                     implicitWidth: 18
                     implicitHeight: 18
                     progress: 1.0
-                    accentColor: PoniTheme.crimson
+                    accentColor: island.alertColor
                 }
             }
 
@@ -738,7 +740,7 @@ Window {
 
             PoniButton {
                 text: "Tutup"
-                variant: "danger"
+                variant: island.alertWarning ? "subtle" : "danger"
                 implicitHeight: 30
                 Accessible.name: "Hentikan suara dan tutup pengingat"
                 onClicked: island.dismissAlert()
