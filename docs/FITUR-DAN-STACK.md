@@ -7,7 +7,7 @@ Dokumen ini merangkum daftar fitur lengkap, tech stack, integrasi sistem, dan st
 ## 1. Fitur Utama
 
 ### A. Notch Interaktif (Idle, Hover, Live Status, Drop, & Alert Overlay)
-- **Mode Idle Compact (`30px` / `26px` kecil):** Menempel mulus di tepi atas layar dengan *concave outer fillets* proporsional. Mendukung **6 gaya mata** (*NotchOS, Biasa, Kucing, Buas, Riak, Pusaran*) dan **3 ukuran mata** (*Kecil, Normal, Besar*).
+- **Mode Idle Compact (`30px` / `26px` kecil):** Menempel mulus di tepi atas layar dengan *concave outer fillets* proporsional. Mendukung **6 gaya mata** (*NotchOS, Biasa, Kucing, Buas, Sharingan, Mangekyo*) dan **3 ukuran mata** (*Kecil, Normal, Besar*).
 - **Cincin Baterai & Equalizer Idle:** Saat audio/musik menyala pada mode idle, kapsul menampilkan **bulatan cincin indikator baterai** di kiri, mata di tengah, dan 5-bar waveform di kanan.
 - **Mode Hover (Ringkas):** Arahkan kursor ke notch untuk melihat cincin baterai + persen (`⚡`), jam tabular (`HH:mm`), dan 5-bar waveform.
 - **Live Status Bar:** Menampilkan hitung mundur langsung dengan aksen amber saat Pomodoro aktif atau ada pengingat To-do dalam 1 jam ke depan.
@@ -15,7 +15,7 @@ Dokumen ini merangkum daftar fitur lengkap, tech stack, integrasi sistem, dan st
 - **Mode Alert Overlay (`LayerOverlay`):** Saat alarm Fokus atau waktu Salat tiba, notch naik ke `LayerOverlay` (tetap tampil di atas fullscreen) dengan aksen **crimson (`#DC2626`)**, memutar audio notifikasi/azan, dan menyediakan tombol **`Tutup`** (alert tidak mengambil fokus keyboard).
 - **Peringatan baterai:** alert kuning di 15%, alarm merah di 10%.
 - **Kalender:** Masehi ⇄ Hijriah, libur nasional dan cuti bersama 2026–2027 (SKB 3 Menteri), hari besar Islam, penjelasan; tanda kegiatan (rentang) dan acara satu hari dengan jam pengingat (default 08:00).
-- **Mode Bubble (assistive touch):** bulatan mata 44px bergaris tipis yang bisa digeser; posisi tersimpan; klik membuka panel sebagai popup. On/off lewat tombol header, menu tray, Setelan, atau `Meta+Alt+B` (`poni.sh --toggle-bubble`).
+- **Mode Bubble (assistive touch):** bulatan mata 58px dengan cincin sewarna mata yang terbang dari notch ke tempatnya dan bisa digeser; posisi tersimpan; klik membuka panel sebagai popup. On/off lewat tombol **Jadi bubble** di sebelah menu bawah, menu tray, Setelan, atau `Meta+Alt+B` (`poni.sh --toggle-bubble`).
 - **Saat aplikasi penuh:** pilih *Tetap tampil*, *Sembunyi*, atau *Jadi bubble*.
 - **Sumber azan:** file sendiri terpisah untuk Subuh dan waktu lainnya; bila hilang atau gagal diputar, azan bawaan dipakai.
 - **Auto-Hide Fullscreen/Maximized & Dynamic Input Masking:** Otomatis tersembunyi saat aplikasi fullscreen/maximized; input mask Wayland diperbarui mulus hingga ~60fps (`16ms` coalescing) agar klik di luar kapsul tetap tembus ke jendela di belakangnya.
@@ -60,7 +60,7 @@ Dokumen ini merangkum daftar fitur lengkap, tech stack, integrasi sistem, dan st
      - Kecepatan **Jaringan** (`↓` / `↑`), info **Perangkat**, **Kernel**, dan **Uptime**.
 
 9. **Setelan (`SettingsPage.qml` & `PoniTheme.qml`)**
-   - **Tab Tampilan:** 3 Layout Beranda, 6 Gaya Mata (*NotchOS, Biasa, Kucing, Buas, Riak, Pusaran*), 3 Ukuran Mata (*Kecil, Normal, Besar*) + pratinjau interaktif klik-kedip, dan **4 Tema Warna NotchOS** (*Klasik, Terang, Gelap, Brutal*).
+   - **Tab Tampilan:** 3 Layout Beranda, 6 Gaya Mata (*NotchOS, Biasa, Kucing, Buas, Sharingan, Mangekyo*), 3 Ukuran Mata (*Kecil, Normal, Besar*), 5 Ekspresi (*Otomatis, Tidur, Bertanya, Senang, Kaget*) + pratinjau interaktif, dan **4 Tema Warna NotchOS** (*Klasik, Terang, Gelap, Brutal*).
    - **Tab Suara:** file azan sendiri (Subuh terpisah dari waktu lain).
    - **Tab Perilaku:** Perilaku saat jendela penuh/dimaksimalkan (tetap tampil, sembunyikan, atau jadi bubble), Notch lebih kecil, Tampilkan mata saat idle, Tampilkan baterai saat hover, dan Animasi transisi (menghormati `ReducedMotion` & `KDE AnimationDurationFactor`).
 
@@ -100,7 +100,8 @@ Dokumen ini merangkum daftar fitur lengkap, tech stack, integrasi sistem, dan st
 ├── HijriCalendar.js      # Library konversi offline Masehi ⇄ Hijriah (JDN Kuwaiti/Tabular)
 ├── Poni.qml              # Window LayerShell, kapsul obsidian, concave ears, idle/hover/alert, & pill dock
 ├── PoniTheme.qml         # Singleton design tokens & 4 palet warna NotchOS
-├── PoniEyes.qml          # 6 gaya mata + 3 ukuran mata + animasi kedip/lirik
+├── PoniEyes.qml          # 6 gaya mata + 3 ukuran + ekspresi + animasi kedip/lirik
+├── PoniIris.qml          # Iris vektor Sharingan dan Mangekyo
 ├── PoniButton.qml        # Tombol pill dengan hover/press micro-scale
 ├── PoniProgress.qml      # Progress bar halus dengan interpolasi
 ├── PoniRing.qml          # Cincin progres vektor (baterai & Pomodoro)

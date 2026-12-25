@@ -352,7 +352,8 @@ StackLayout {
                         ColumnLayout {
                             spacing: 1
                             Text {
-                                text: home.activeTaskCount > 0 ? home.activeTaskCount + " tugas aktif" : "Semua tugas selesai"
+                                text: home.activeTaskCount > 0 ? home.activeTaskCount + " tugas aktif"
+                                    : (home.activity.tasksTotal > 0 ? "Semua tugas selesai" : "Belum ada tugas")
                                 color: PoniTheme.text
                                 font.family: PoniTheme.fontBody
                                 font.pixelSize: 12

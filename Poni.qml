@@ -48,13 +48,13 @@ Window {
 
     flags: Qt.FramelessWindowHint
     // Keep the surface as small as what it shows: a screen-sized one costs ~20 MB of buffers.
-    // It only covers the screen while the bubble is being dragged.
-    width: !floating ? 780 : dragging ? screen.width : expanded ? 780 : bubbleSize
-    height: !floating ? 368 : dragging ? screen.height : expanded ? 368 : bubbleSize
+    // It only covers the screen while the bubble is dragged or flying to its place.
+    width: !floating ? 780 : roaming ? screen.width : popup ? 780 : bubbleSize + 2 * bubbleMargin
+    height: !floating ? 368 : roaming ? screen.height : popup ? 368 : bubbleSize + 2 * bubbleMargin
     visible: ready && (alerting || !(activity.fullscreenMode === 1 && fullscreenDetected))
 
     LayerShell.Window.anchors: !floating ? LayerShell.Window.AnchorTop
-        : dragging ? LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom
+        : roaming ? LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom
             | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
         : LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft
     LayerShell.Window.margins.left: surfaceX
@@ -70,24 +70,53 @@ Window {
     property bool ready: false
     property bool pinned: false
     property bool fullscreenDetected: false
+    // The new layer only takes effect with the next frame, so draw one now.
+    onFullscreenDetectedChanged: repaintFlip = !repaintFlip
     readonly property bool floating: !alerting
         && (!!activity.bubbleMode || (activity.fullscreenMode === 2 && fullscreenDetected))
-    // Bubble centre; negative means "not placed yet" (right edge, middle).
+    // Bubble centre; negative means "not placed yet" (right edge, upper third).
     property real bubbleX: activity.bubbleX ?? -1
     property real bubbleY: activity.bubbleY ?? -1
     property bool dragging: false
-    readonly property int bubbleSize: 44
+    property real flight: 0 // 1 = at the notch, 0 = at the bubble's own place
+    readonly property bool roaming: dragging || flight > 0
+    // Stays true until the closing panel has shrunk back into the bubble.
+    readonly property bool popup: floating && (expanded || notch.width > bubbleSize)
+    readonly property int bubbleSize: 58
+    readonly property int bubbleMargin: 9 // room for the shadow and the attention ring
+    readonly property int bubbleReach: bubbleSize / 2 + bubbleMargin
     // Bubble centre in screen coordinates, clamped so it can never be lost off screen.
-    readonly property real centerX: bubbleX < 0 ? screen.width - 40
-        : Math.max(bubbleSize / 2, Math.min(screen.width - bubbleSize / 2, bubbleX))
-    readonly property real centerY: bubbleY < 0 ? screen.height / 2
-        : Math.max(bubbleSize / 2, Math.min(screen.height - bubbleSize / 2, bubbleY))
-    readonly property int surfaceX: !floating || dragging ? 0
-        : expanded ? Math.max(0, Math.min(screen.width - 780, centerX - 390))
-        : centerX - bubbleSize / 2
-    readonly property int surfaceY: !floating || dragging ? 0
-        : expanded ? Math.max(0, Math.min(screen.height - 368, centerY - bubbleSize / 2))
-        : centerY - bubbleSize / 2
+    readonly property real centerX: bubbleX < 0 ? screen.width - bubbleReach - 8
+        : Math.max(bubbleReach, Math.min(screen.width - bubbleReach, bubbleX))
+    readonly property real centerY: bubbleY < 0 ? screen.height / 3
+        : Math.max(bubbleReach, Math.min(screen.height - bubbleReach, bubbleY))
+    readonly property int surfaceX: !floating || roaming ? 0
+        : popup ? Math.max(0, Math.min(screen.width - 780, centerX - 390))
+        : centerX - bubbleReach
+    readonly property int surfaceY: !floating || roaming ? 0
+        : popup ? Math.max(0, Math.min(screen.height - 368, centerY - bubbleSize / 2))
+        : centerY - bubbleReach
+
+    // Turning into a bubble: it flies from the notch to its place, so it is easy to spot.
+    onFloatingChanged: {
+        if (floating && !expanded && ready && animate) fly.restart()
+        else { fly.stop(); flight = 0 }
+    }
+    NumberAnimation {
+        id: fly
+        target: island
+        property: "flight"
+        from: 1
+        to: 0
+        duration: 620
+        easing.type: Easing.InOutCubic
+        onFinished: attention.restart()
+    }
+    // Two soft rings around the bubble once it has landed.
+    property real attentionRing: 0
+    onAttentionRingChanged: repaintFlip = !repaintFlip
+    NumberAnimation { id: attention; target: island; property: "attentionRing"; from: 0; to: 1; duration: 850; loops: 2; easing.type: Easing.OutCubic }
+
     property string alertTitle: ""
     property string alertMessage: ""
     readonly property bool alerting: alertTitle.length > 0
@@ -139,14 +168,13 @@ Window {
     readonly property color resolvedOutlineColor: {
         if (alerting) return alertColor
         if (dropping) return PoniTheme.emerald
-        if (floating && !expanded) return dragging || bubbleArea.containsMouse ? PoniTheme.emerald : Qt.alpha(PoniTheme.muted, 0.7)
         if (floating) return Qt.alpha(PoniTheme.muted, 0.7)
         return PoniTheme.shellBorder
     }
     readonly property real resolvedOutlineWidth: {
         if (dropping) return 2
         if (alerting) return 1.5
-        if (floating) return !expanded && (dragging || bubbleArea.containsMouse) ? 2.5 : 1.5
+        if (floating) return expanded ? 1.5 : 0 // the bubble draws its own ring
         return PoniTheme.shellBorder === Qt.rgba(0, 0, 0, 0) ? 0 : PoniTheme.borderScale
     }
 
@@ -205,6 +233,7 @@ Window {
     property var previousWindow: null
     onExpandedChanged: {
         if (expanded) {
+            if (animate) fadeIn.restart()
             previousWindow = tasks.activeTask.valid ? tasks.makePersistentModelIndex(tasks.activeTask.row) : null
         } else {
             refocus.restart()
@@ -343,6 +372,42 @@ Window {
         }
     }
 
+    // Bubble shadow: keeps it visible on light and dark wallpapers.
+    Shape {
+        visible: island.floating && notch.width <= island.bubbleSize
+        x: notch.x - island.bubbleMargin
+        y: notch.y - island.bubbleMargin
+        width: 2 * island.bubbleReach
+        height: width
+        preferredRendererType: Shape.CurveRenderer
+        ShapePath {
+            strokeWidth: -1
+            fillGradient: RadialGradient {
+                centerX: island.bubbleReach; centerY: island.bubbleReach
+                focalX: centerX; focalY: centerY
+                centerRadius: island.bubbleReach
+                GradientStop { position: 0.7; color: "#70000000" }
+                GradientStop { position: 1; color: "#00000000" }
+            }
+            PathAngleArc {
+                centerX: island.bubbleReach; centerY: island.bubbleReach
+                radiusX: island.bubbleReach; radiusY: island.bubbleReach
+                sweepAngle: 360
+            }
+        }
+    }
+    Rectangle {
+        visible: island.floating && !island.expanded && attention.running
+        anchors.centerIn: notch
+        width: island.bubbleSize + 2 * island.bubbleMargin * island.attentionRing
+        height: width
+        radius: width / 2
+        color: "transparent"
+        border.width: 3
+        border.color: bubbleEyes.accent
+        opacity: 1 - island.attentionRing
+    }
+
     // Main Hardware Capsule
     Rectangle {
         id: notch
@@ -351,10 +416,14 @@ Window {
         onHeightChanged: repaint.restart()
         // The popup must cover the bubble's spot, or the pointer is "outside" and it closes itself.
         x: !island.floating ? (island.width - width) / 2
-            : island.dragging ? island.centerX - width / 2
-            : island.expanded ? Math.max(0, Math.min(island.width - width, island.centerX - island.surfaceX - width / 2))
-            : 0
-        y: island.floating && island.dragging ? island.centerY - height / 2 : 0
+            : island.roaming ? island.centerX + (island.screen.width / 2 - island.centerX) * island.flight - width / 2
+            : island.popup ? Math.max(0, Math.min(780 - width, island.centerX - island.surfaceX - width / 2))
+            : island.bubbleMargin
+        y: !island.floating ? 0
+            : island.roaming ? island.centerY + (island.bubbleReach - island.centerY) * island.flight - height / 2
+            // The popup grows out of the bubble, also when the bubble sits near the bottom edge.
+            : island.popup ? Math.max(0, Math.min(348 - height, island.centerY - island.surfaceY - island.bubbleSize / 2))
+            : island.bubbleMargin
         width: island.alerting ? 460
             : island.expanded ? island.expandedWidth
             : island.floating ? island.bubbleSize
@@ -385,14 +454,14 @@ Window {
             ColorAnimation { duration: 180; easing.type: Easing.OutCubic }
         }
         Behavior on width {
-            enabled: island.visible && island.animate && !island.floating
+            enabled: island.visible && island.animate
             NumberAnimation {
                 duration: island.expanded || island.alerting ? PoniTheme.durationEnter : PoniTheme.durationExit
                 easing.type: island.expanded || island.alerting ? Easing.OutCubic : Easing.InOutCubic
             }
         }
         Behavior on height {
-            enabled: island.visible && island.animate && !island.floating
+            enabled: island.visible && island.animate
             NumberAnimation {
                 duration: island.expanded || island.alerting ? PoniTheme.durationEnter : PoniTheme.durationExit
                 easing.type: island.expanded || island.alerting ? Easing.OutCubic : Easing.InOutCubic
@@ -481,6 +550,7 @@ Window {
                 showEyes: island.activity.showEyes
                 styleIndex: island.activity.eyeStyle
                 sizeIndex: island.activity.eyeSize ?? 1
+                mood: island.activity.eyeMood ?? 0
             }
 
             Item { Layout.fillWidth: true }
@@ -630,34 +700,41 @@ Window {
             onClicked: island.openHome()
         }
 
-        // ASSISTIVE BUBBLE: eyes only; drag to move, click to open the popup.
+        // ASSISTIVE BUBBLE: eyes in a coloured ring; drag to move, click to open the popup.
         Item {
             objectName: "bubble"
             anchors.fill: parent
             visible: island.floating && !island.expanded
 
+            Rectangle {
+                anchors.fill: parent
+                z: 1 // above the eyelids
+                anchors.margins: 1
+                radius: notch.bottomLeftRadius - 1
+                color: "transparent"
+                border.width: island.dragging || bubbleArea.containsMouse ? 4 : 3
+                border.color: island.liveStatus !== "" ? PoniTheme.amber : bubbleEyes.accent
+                Behavior on border.width { enabled: island.animate; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+            }
             PoniEyes {
+                id: bubbleEyes
+                objectName: "bubbleEyes"
                 anchors.centerIn: parent
                 showEyes: true
+                markAbove: true
                 styleIndex: island.activity.eyeStyle
                 sizeIndex: island.activity.eyeSize ?? 1
-                // Grows on hover, squeezes on press; only the eyes move so no ghost pixels are left.
-                scale: Math.min(1.25, 40 / Math.max(1, width))
-                    * (bubbleArea.pressed && !island.dragging ? 0.82 : bubbleArea.containsMouse ? 1.12 : 1)
-                Behavior on scale { enabled: island.animate; NumberAnimation { duration: 110; easing.type: Easing.OutBack } }
-            }
-            Rectangle {
-                visible: island.liveStatus !== ""
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 4
-                width: 5; height: 5; radius: 2.5
-                color: PoniTheme.amber
+                mood: island.roaming ? 4 : island.activity.eyeMood ?? 0
+                // Grows on hover, squeezes on press.
+                scale: Math.min(1.3, 41 / Math.max(1, width))
+                    * (bubbleArea.pressed && !island.dragging ? 0.85 : bubbleArea.containsMouse ? 1.1 : 1)
+                Behavior on scale { enabled: island.animate; NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
             }
             MouseArea {
                 id: bubbleArea
                 anchors.fill: parent
                 hoverEnabled: true
+                onContainsMouseChanged: { if (containsMouse) bubbleEyes.wake() }
                 cursorShape: pressed ? Qt.ClosedHandCursor : Qt.PointingHandCursor
                 Accessible.role: Accessible.Button
                 Accessible.name: "Buka panel " + island.brand
@@ -757,7 +834,9 @@ Window {
             anchors.bottomMargin: 12
             spacing: 10
             enabled: island.expanded
-            opacity: island.expanded ? 1 : 0
+            // Fades in, but leaves at once: Shapes ignore the clip and would show around the shrinking notch.
+            property real fade: 1
+            opacity: island.expanded ? fade : 0
             visible: opacity > 0 && !island.alerting
 
             transform: Translate {
@@ -767,10 +846,7 @@ Window {
                     NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
                 }
             }
-            Behavior on opacity {
-                enabled: island.animate
-                NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
-            }
+            NumberAnimation { id: fadeIn; target: expandedPanel; property: "fade"; from: 0; to: 1; duration: 180; easing.type: Easing.OutCubic }
 
             // TOP BAR
             Item {
@@ -898,30 +974,6 @@ Window {
                             font.family: PoniTheme.fontMono
                             font.pixelSize: 11
                             font.weight: Font.DemiBold
-                        }
-                    }
-
-                    // Labelled and outlined so assistive touch is not mistaken for a decoration.
-                    PoniButton {
-                        objectName: "bubbleButton"
-                        variant: island.activity.bubbleMode ? "primary" : "subtle"
-                        implicitHeight: 28
-                        leftPadding: 10; rightPadding: 10
-                        iconSize: 15
-                        icon.source: "icons/bubble.svg"
-                        text: "Bubble"
-                        font.weight: Font.DemiBold
-                        ToolTip.visible: hovered
-                        ToolTip.text: island.activity.bubbleMode
-                            ? "Assistive touch aktif · klik untuk kembali ke notch"
-                            : "Assistive touch: tombol bulat yang bisa digeser"
-                        Accessible.name: "Mode assistive touch"
-                        Accessible.checkable: true
-                        Accessible.checked: !!island.activity.bubbleMode
-                        onClicked: {
-                            const enable = !island.activity.bubbleMode
-                            island.pinned = false
-                            island.service.setBubbleMode(enable)
                         }
                     }
 
@@ -1090,7 +1142,9 @@ Window {
                 Layout.preferredHeight: 36
 
                 Rectangle {
+                    id: dock
                     anchors.centerIn: parent
+                    anchors.horizontalCenterOffset: -(bubbleButton.width + 8) / 2
                     width: navRow.implicitWidth + 10
                     height: 36
                     radius: 18
@@ -1170,6 +1224,64 @@ Window {
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+
+                // Next to the menu and drawn as a tiny bubble, so assistive touch is seen right away.
+                Button {
+                    id: bubbleButton
+                    objectName: "bubbleButton"
+                    readonly property bool active: !!island.activity.bubbleMode
+                    anchors.left: dock.right
+                    anchors.leftMargin: 8
+                    anchors.verticalCenter: dock.verticalCenter
+                    implicitHeight: 36
+                    leftPadding: 4; rightPadding: 14
+                    topPadding: 0; bottomPadding: 0
+                    hoverEnabled: true
+                    ToolTip.visible: hovered
+                    ToolTip.text: active ? "Kembali ke notch di atas layar"
+                        : "Assistive touch: tombol bulat yang bisa digeser"
+                    Accessible.name: "Mode assistive touch"
+                    Accessible.checkable: true
+                    Accessible.checked: active
+                    onClicked: {
+                        const enable = !active
+                        island.pinned = false
+                        island.service.setBubbleMode(enable)
+                    }
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+
+                    background: Rectangle {
+                        radius: 18
+                        color: bubbleButton.hovered ? PoniTheme.cardHover : PoniTheme.cardElevated
+                        border.width: bubbleButton.visualFocus ? 2.5 : 1.5
+                        border.color: PoniTheme.accent
+                        scale: island.animate && bubbleButton.down ? 0.95 : 1
+                        Behavior on color { enabled: island.animate; ColorAnimation { duration: PoniTheme.durationState } }
+                        Behavior on scale { enabled: island.animate; NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                    }
+                    contentItem: Row {
+                        spacing: 7
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 28; height: 28; radius: 14
+                            color: PoniTheme.bg
+                            PoniEyes {
+                                anchors.centerIn: parent
+                                styleIndex: island.activity.eyeStyle
+                                mood: bubbleButton.hovered ? 3 : 0
+                                scale: Math.min(0.6, 22 / width)
+                            }
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: bubbleButton.active ? "Jadi notch" : "Jadi bubble"
+                            color: PoniTheme.text
+                            font.family: PoniTheme.fontBody
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
                         }
                     }
                 }

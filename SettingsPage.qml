@@ -97,8 +97,8 @@ ColumnLayout {
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: 12
-                    spacing: 9
+                    anchors.margins: 10
+                    spacing: 6
 
                     // Row 1: Layout Beranda
                     RowLayout {
@@ -132,7 +132,7 @@ ColumnLayout {
                         }
                     }
 
-                    // Row 2: 4 Gaya Mata Stitch (NotchOS, Biasa, Kucing, Buas)
+                    // Row 2: Gaya Mata
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 8
@@ -148,7 +148,7 @@ ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 4
                             Repeater {
-                                model: ["NotchOS", "Biasa", "Kucing", "Buas", "Riak", "Pusaran"]
+                                model: ["NotchOS", "Biasa", "Kucing", "Buas", "Sharingan", "Mangekyo"]
                                 delegate: PoniButton {
                                     required property string modelData
                                     required property int index
@@ -197,12 +197,46 @@ ColumnLayout {
                         }
                     }
 
+                    // Row 4: Ekspresi, works with every eye style
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Text {
+                            Layout.preferredWidth: 92
+                            text: "Ekspresi"
+                            color: PoniTheme.muted
+                            font.family: PoniTheme.fontBody
+                            font.pixelSize: 11
+                            font.weight: Font.Medium
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            Repeater {
+                                model: ["Otomatis", "Tidur", "Bertanya", "Senang", "Kaget"]
+                                delegate: PoniButton {
+                                    required property string modelData
+                                    required property int index
+                                    objectName: "eyeMood"
+                                    Layout.fillWidth: true
+                                    implicitHeight: 27
+                                    leftPadding: 4; rightPadding: 4
+                                    font.pixelSize: 11
+                                    text: modelData
+                                    enabled: page.preferences.showEyes
+                                    variant: page.preferences.eyeMood === index ? "primary" : "subtle"
+                                    onClicked: page.service.setDisplayModel("eye_mood", index)
+                                }
+                            }
+                        }
+                    }
+
                     Item { Layout.fillHeight: true }
 
-                    // Interactive Live Capsule Preview (click to blink!)
+                    // Live preview: a click plays the next expression
                     Rectangle {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 42
+                        Layout.preferredHeight: 36
                         radius: 18
                         color: PoniTheme.bg
                         border.width: 1
@@ -211,10 +245,10 @@ ColumnLayout {
 
                         PoniTap {
                             id: previewArea
-                            Accessible.name: "Pratinjau kedipan mata"
+                            Accessible.name: "Pratinjau ekspresi mata"
                             radius: 18
                             anchors.fill: parent
-                            onClicked: previewEyes.triggerBlink()
+                            onClicked: previewEyes.expressNext(2200)
                         }
 
                         PoniEyes {
@@ -223,6 +257,7 @@ ColumnLayout {
                             showEyes: page.preferences.showEyes
                             styleIndex: page.preferences.eyeStyle
                             sizeIndex: page.preferences.eyeSize ?? 1
+                            mood: page.preferences.eyeMood ?? 0
                         }
                         Text {
                             anchors.centerIn: parent
@@ -237,7 +272,7 @@ ColumnLayout {
                             anchors.rightMargin: 12
                             anchors.verticalCenter: parent.verticalCenter
                             visible: page.preferences.showEyes
-                            text: "Klik untuk kedip"
+                            text: page.preferences.eyeMood > 0 ? "Klik untuk kedip" : "Klik untuk ekspresi lain"
                             color: PoniTheme.muted
                             font.family: PoniTheme.fontBody
                             font.pixelSize: 10

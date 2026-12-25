@@ -584,7 +584,8 @@ RowLayout {
                 model: ["M", "S", "S", "R", "K", "J", "S"]
                 delegate: Text {
                     required property string modelData
-                    Layout.alignment: Qt.AlignHCenter
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
                     text: modelData
                     color: PoniTheme.muted
                     font.family: PoniTheme.fontBody

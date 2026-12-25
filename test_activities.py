@@ -79,6 +79,13 @@ class ActivitiesTest(unittest.TestCase):
         for old, mode in ((True, 1), (False, 0)):
             self.assertEqual(load({"hide_fullscreen": old}).view["fullscreenMode"], mode)
 
+    def test_eye_mood_is_saved_and_validated(self):
+        self.assertEqual(load({"eye_mood": 9}).view["eyeMood"], 0)
+        service = load({})
+        service.setDisplayModel("eye_mood", 2)
+        service.setDisplayModel("eye_mood", 5)
+        self.assertEqual(service.view["eyeMood"], 2)
+
     def test_adhan_sources_are_separate_and_validated(self):
         service = load({})
         audio = os.path.join(tempfile.mkdtemp(), "subuh.ogg")

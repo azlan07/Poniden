@@ -141,7 +141,7 @@ class Activities(QObject):
             "fullscreen_mode": 1, "bubble_mode": False, "bubble_x": -1, "bubble_y": -1,
             "adhan_subuh": "", "adhan_other": "", "small_notch": False, "show_eyes": True,
             "show_battery": True, "animate_notch": True, "theme": 0,
-            "home_layout": 0, "eye_style": 0, "eye_size": 1,
+            "home_layout": 0, "eye_style": 0, "eye_size": 1, "eye_mood": 0,
             "media_fx": 0, "focus_volume": 100, "prayer_volume": 100,
         }
         raw = self.settings.value("data", "{}")
@@ -163,7 +163,7 @@ class Activities(QObject):
                 self.state[key] = 100
         for key, limit, default in (
             ("theme", 4, 0), ("eye_style", 6, 0),
-            ("home_layout", 3, 0), ("eye_size", 3, 1), ("media_fx", 3, 0),
+            ("home_layout", 3, 0), ("eye_size", 3, 1), ("eye_mood", 5, 0), ("media_fx", 3, 0),
         ):
             value = self.state[key]
             if type(value) is not int or value not in range(limit):
@@ -426,7 +426,7 @@ class Activities(QObject):
             "showBattery": s["show_battery"], "animateNotch": s["animate_notch"],
             "theme": s["theme"] if s["theme"] in range(4) else 0,
             "homeLayout": s["home_layout"], "eyeStyle": s["eye_style"],
-            "eyeSize": s["eye_size"], "mediaFx": s["media_fx"],
+            "eyeSize": s["eye_size"], "eyeMood": s["eye_mood"], "mediaFx": s["media_fx"],
         }
         if values != self.snapshot:
             lists_changed = any(values[key] != self.snapshot.get(key) for key in ("files", "tasks"))
@@ -630,7 +630,7 @@ class Activities(QObject):
 
     @Slot(str, int)
     def setDisplayModel(self, option, index):
-        limits = {"home_layout": 3, "eye_style": 6, "eye_size": 3, "media_fx": 3}
+        limits = {"home_layout": 3, "eye_style": 6, "eye_size": 3, "eye_mood": 5, "media_fx": 3}
         if option in limits and index in range(limits[option]) and self.state[option] != index:
             self.state[option] = index
             self.save()
