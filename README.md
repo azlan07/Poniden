@@ -10,6 +10,8 @@ Notch desktop bergaya Dynamic Island untuk **CachyOS dan KDE Plasma 6 di Wayland
 
 ![Mode bubble, popup, dan 6 gaya mata Poniden](docs/promo-2.png)
 
+![Enam gaya mata Poniden dengan ekspresi Tidur, Bertanya, Senang, dan Kaget](docs/preview-mata.png)
+
 ![Beranda Widgets Poniden v0.4.0 dengan cuaca Open-Meteo, strip Minggu Ini, dan ringkasan perangkat](docs/preview-beranda.png)
 
 <details>
@@ -25,7 +27,7 @@ Notch desktop bergaya Dynamic Island untuk **CachyOS dan KDE Plasma 6 di Wayland
 
 ![Tab Kalender dengan libur nasional, cuti bersama, kegiatan, dan acara berpengingat](docs/preview-kalender.png)
 
-![Tab Setelan v0.4.0 dengan 6 gaya mata, ukuran mata, 3 layout Beranda, dan 4 tema](docs/preview-setelan.png)
+![Tab Setelan v0.4.0 dengan 6 gaya mata, ukuran mata, ekspresi, 3 layout Beranda, dan 4 tema](docs/preview-setelan.png)
 
 </details>
 
